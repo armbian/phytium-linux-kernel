@@ -20921,6 +20921,7 @@ static bool can_jump(struct bpf_insn *insn)
 	case BPF_JSGE:
 	case BPF_JSLT:
 	case BPF_JSLE:
+	case BPF_JSET:
 		return true;
 	}
 
