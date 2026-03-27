@@ -713,6 +713,7 @@ enum scx_rq_flags {
 
 	SCX_RQ_IN_WAKEUP	= 1 << 16,
 	SCX_RQ_IN_BALANCE	= 1 << 17,
+	SCX_RQ_BAL_CB_PENDING	= 1 << 18,
 };
 
 struct scx_rq {
