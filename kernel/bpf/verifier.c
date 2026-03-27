@@ -1953,7 +1953,7 @@ static struct bpf_scc_visit *scc_visit_alloc(struct bpf_verifier_env *env,
 	num_visits = info ? info->num_visits : 0;
 	new_sz = sizeof(*info) + sizeof(struct bpf_scc_visit) * (num_visits + 1);
 	info = kvrealloc(env->scc_info[scc],
-			 struct_size(info, visits, num_visits),
+			 info ? struct_size(info, visits, num_visits) : 0,
 			 new_sz, GFP_KERNEL);
 	if (!info)
 		return NULL;
@@ -15939,8 +15939,10 @@ static int check_cfg(struct bpf_verifier_env *env)
 	if (!insn_postorder) {
 		kvfree(insn_state);
 		kvfree(insn_stack);
+		env->cfg.insn_state = env->cfg.insn_stack = NULL;
 		return -ENOMEM;
 	}
+	env->cfg.cur_postorder = 0;
 
 	insn_state[0] = DISCOVERED; /* mark 1st insn as discovered */
 	insn_stack[0] = 0; /* 0 is the first instruction */
