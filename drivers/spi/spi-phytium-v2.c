@@ -68,8 +68,8 @@ static inline void spi_phyt_reset_chip(struct phytium_spi *fts)
 
 static inline void spi_phyt_shutdown_chip(struct phytium_spi *fts)
 {
-	spi_phyt_enable_chip(fts, 0);
 	spi_phyt_set_clk(fts, 0);
+	spi_phyt_enable_chip(fts, 0);
 }
 
 struct phytium_spi_chip {
