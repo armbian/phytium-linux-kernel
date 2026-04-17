@@ -38,6 +38,7 @@ struct phytium_spi_clk {
 	struct clk     *clk;
 };
 
+#ifdef CONFIG_ACPI
 static bool phytium_acpi_has_FixedDMA(struct device *dev)
 {
 	struct acpi_device *adev;
@@ -70,6 +71,7 @@ static bool phytium_acpi_has_FixedDMA(struct device *dev)
 	kfree(buf.pointer);
 	return found;
 }
+#endif
 
 static int phytium_spi_probe(struct platform_device *pdev)
 {
@@ -136,9 +138,13 @@ static int phytium_spi_probe(struct platform_device *pdev)
 	/* check is use dma transfer */
 	if ((device_property_read_string_array(&pdev->dev, "dma-names",
 					NULL, 0 > 0) &&
-		device_property_present(&pdev->dev, "dmas")) ||
+		device_property_present(&pdev->dev, "dmas"))
+#ifdef CONFIG_ACPI
+		 ||
 		(has_acpi_companion(&pdev->dev) &&
-		phytium_acpi_has_FixedDMA(dev))) {
+		phytium_acpi_has_FixedDMA(dev))
+#endif
+		) {
 		fts->dma_en = true;
 		phytium_spi_dmaops_set(fts);
 	}
