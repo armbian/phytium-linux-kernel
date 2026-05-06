@@ -31,7 +31,7 @@
 #undef pr_fmt
 #define pr_fmt(fmt) "phytium_pcie_pmu: " fmt
 
-#define PCIE_PERF_DRIVER_VERSION "1.4.0"
+#define PCIE_PERF_DRIVER_VERSION "1.4.2"
 
 #define PHYTIUM_PCIE_MAX_COUNTERS       112
 #define PHYTIUM_PCIE_V1_COUNTERS_NUM    18
@@ -411,10 +411,13 @@ ssize_t phytium_pcie_pmu_event_sysfs_show(struct device *dev,
 		  char *page)
 {
 	struct dev_ext_attribute *eattr;
+	unsigned long var_val;
 
 	eattr = container_of(attr, struct dev_ext_attribute, attr);
 
-	return sprintf(page, "config=0x%lx\n", (unsigned long)eattr->var);
+	var_val = (unsigned long)eattr->var;
+
+	return sprintf(page, "config=0x%lx\n", var_val);
 }
 
 static ssize_t cpumask_show(struct device *dev, struct device_attribute *attr,
