@@ -30,7 +30,7 @@
 #include <sound/jack.h>
 #include "phytium-i2s-v2.h"
 
-#define PHYT_I2S_V2_VERSION "1.0.9"
+#define PHYT_I2S_V2_VERSION "1.0.10"
 
 static struct snd_soc_jack hs_jack;
 static irqreturn_t phyt_i2s_gpio_interrupt(int irq, void *dev_id);
@@ -897,16 +897,20 @@ static ssize_t phyt_i2s_debug_store(struct device *dev,
 {
 	struct phytium_i2s *priv = dev_get_drvdata(dev);
 	char *p;
+	char *tmp;
 	char *token;
 	u8 loc, dis_en;
 	int ret;
 	long value;
 
+	if (size == 0 || size > PAGE_SIZE)
+		return -EINVAL;
 	p = kmalloc(size, GFP_KERNEL);
 	if (p == NULL)
 		return -EINVAL;
-	strscpy(p, buf, sizeof(p));
+	strscpy(p, buf, size);
 
+	tmp = p;
 	token = strsep(&p, " ");
 	if (!token) {
 		ret = -EINVAL;
@@ -943,10 +947,10 @@ static ssize_t phyt_i2s_debug_store(struct device *dev,
 			phyt_i2s_disable_heartbeat(priv);
 	}
 
-	kfree(p);
+	kfree(tmp);
 	return size;
 error:
-	kfree(p);
+	kfree(tmp);
 	return ret;
 }
 
@@ -958,15 +962,19 @@ static ssize_t phyt_i2s_control_store(struct device *dev,
 {
 	struct phytium_i2s *priv = dev_get_drvdata(dev);
 	char *p, *token;
+	char *tmp;
 	u8 loc;
 	int ret;
 	long value;
 
+	if (size == 0 || size > PAGE_SIZE)
+		return -EINVAL;
 	p = kmalloc(size, GFP_KERNEL);
 	if (p == NULL)
 		return -EINVAL;
-	strscpy(p, buf, sizeof(p));
+	strscpy(p, buf, size);
 
+	tmp = p;
 	token = strsep(&p, " ");
 	if (!token) {
 		ret = -EINVAL;
@@ -988,10 +996,10 @@ static ssize_t phyt_i2s_control_store(struct device *dev,
 		phyt_writel_reg(priv->dma_reg_base, PHYTIUM_DMA_CTL, 0);
 	}
 
-	kfree(p);
+	kfree(tmp);
 	return size;
 error:
-	kfree(p);
+	kfree(tmp);
 	return ret;
 }
 
