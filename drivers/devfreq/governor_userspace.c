@@ -13,7 +13,7 @@
 #include <linux/pm.h>
 #include <linux/mutex.h>
 #include <linux/module.h>
-#include "governor.h"
+#include <linux/devfreq-governor.h>
 
 struct userspace_data {
 	unsigned long user_frequency;
