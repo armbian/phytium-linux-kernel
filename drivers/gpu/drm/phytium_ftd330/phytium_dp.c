@@ -2435,6 +2435,41 @@ static bool phytium_dp_link_training_channel_equalization(struct phytium_dp_devi
 	return channel_eq;
 }
 
+void phytium_dp_schedule_pending_train_retry(struct drm_device *drm_dev)
+{
+	struct ftd330_drm_private *priv = drm_dev->dev_private;
+	struct phytium_dp_device *phytium_dp = NULL;
+	int i = 0;
+	int ret = 0;
+	unsigned char link_status[DP_LINK_STATUS_SIZE];
+
+	for (i = DISPLAY_0; i < DISPLAY_NUM; i++) {
+		phytium_dp = priv->phytium_dp[i];
+
+		if (!phytium_dp)
+			continue;
+
+		if (phytium_dp->is_edp)
+			continue;
+
+		if (phytium_dp->train_retry_pending && (phytium_dp->dp_hpd_state.hpd_raw_state == true)) {
+			ret = drm_dp_dpcd_read(&phytium_dp->aux, DP_LANE0_1_STATUS,
+			       link_status, DP_LINK_STATUS_SIZE);
+		if (ret < 0) {
+			DRM_ERROR("failed to get link status(DP_LANE0_1_STATUS)\n");
+			return;
+		}
+			if (!drm_dp_channel_eq_ok(link_status, phytium_dp->link_lane_count)) {
+				schedule_work(&phytium_dp->train_retry_work);
+				phytium_dp->train_retry_pending = false;
+			}
+		}
+
+	}
+
+}
+
+
 static void phytium_dp_train_retry_work_fn(struct work_struct *work)
 {
 	struct phytium_dp_device *phytium_dp = train_retry_to_dp_device(work);
@@ -2449,6 +2484,8 @@ static void phytium_dp_train_retry_work_fn(struct work_struct *work)
 		drm_connector_set_link_status_property(connector, DRM_MODE_LINK_STATUS_BAD);
 		mutex_unlock(&connector->dev->mode_config.mutex);
 		drm_kms_helper_hotplug_event(connector->dev);
+	} else {
+		phytium_dp->train_retry_pending = true;
 	}
 }
 

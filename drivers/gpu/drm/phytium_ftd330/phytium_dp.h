@@ -207,6 +207,7 @@ struct phytium_dp_device {
 	struct work_struct train_retry_work;
 	int train_retry_count;
 	uint32_t trigger_train_fail;
+	bool train_retry_pending;
 	unsigned char phy_mode;
 
 	unsigned char train_set[4];
@@ -404,6 +405,7 @@ void phytium_edp_init_source_oui(struct phytium_dp_device *phytium_dp,
 				 bool careful);
 #endif
 
+void phytium_dp_schedule_pending_train_retry(struct drm_device *drm_dev);
 extern int source0_max_lane_count;
 extern int source1_max_lane_count;
 extern int source2_max_lane_count;

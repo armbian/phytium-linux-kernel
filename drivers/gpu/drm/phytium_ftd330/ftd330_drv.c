@@ -633,6 +633,7 @@ static int ftd330_do_resume(struct device *dev, bool is_s3)
 	priv->in_s3_suspend = false;
 	priv->in_s4_suspend = false;
 	phytium_dp_hpd_irq_setup(drm, true, true);
+	phytium_dp_schedule_pending_train_retry(drm);
 
 err_ret:
 	return ret;
