@@ -17486,8 +17486,6 @@ F:	Documentation/virt/kvm/arm/pvsched.rst
 F:	arch/arm64/boot/dts/phytium/*
 F:	arch/arm64/include/asm/phytium_cputype.h
 F:	arch/arm64/include/asm/phyt.h
-F:	arch/arm64/include/asm/ras.h
-F:	arch/arm64/kernel/ras.c
 F:	drivers/bus/phytium_pio.c
 F:	drivers/char/hw_random/phytium-rng.c
 F:	drivers/char/ipmi/bt_bmc_phytium.c
