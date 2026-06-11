@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/phytium,pmdk-dp.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PMDK DP Machine
+
+maintainers:
+  - Zhang Yiqun <zhangyiqun@phytium.com.cn>
+
+properties:
+  compatible:
+    - const: phytium,pmdk-dp
+
+  num-dp:
+    description: The number of dp channel.
+    maxItems: 1
+
+  dp-mask:
+    description: The mask of dp channel.
+    maxItems: 1
+
+required:
+  - compatible
+  - num-dp
+  - dp-mask
+
+additionalProperties: false
+
+examples:
+  - |
+    pmdk_dp {
+        compatible = "phytium,pmdk-dp";
+        num-dp = <0x01>;
+        dp-mask = <0x01>;
+    };
