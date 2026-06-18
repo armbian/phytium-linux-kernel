@@ -252,6 +252,7 @@ struct phytium_dp_device {
 	struct phytium_luminance_range_info luminance_range;
 	/* When we last wrote the OUI for eDP */
 	unsigned long last_oui_write;
+	bool hdr_support;
 };
 enum phytium_dp_power_operation {
 	PHYTIUM_POWER_KEEP,

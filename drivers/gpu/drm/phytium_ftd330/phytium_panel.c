@@ -689,6 +689,22 @@ phytium_dp_aux_supports_hdr_backlight(struct phytium_dp_device *phytium_dp)
 	u8 tcon_cap[4];
 	int ret;
 
+	/*
+	 * If we don't have HDR static metadata there is no way to
+	 * runtime detect used range for nits based control. For now
+	 * do not use Intel proprietary eDP backlight control if we
+	 * don't have this data in panel EDID. In case we find panel
+	 * which supports only nits based control, but doesn't provide
+	 * HDR static metadata we need to start maintaining table of
+	 * ranges for such panels.
+	 */
+	if (!(connector->hdr_sink_metadata.hdmi_type1.metadata_type &
+	      BIT(HDMI_STATIC_METADATA_TYPE1))) {
+		DRM_INFO("Panel is missing HDR static metadata."
+				  "Possible support for Intel HDR backlight interface is not used.\n");
+		return false;
+	}
+
 	phytium_edp_init_source_oui(phytium_dp, true);
 	phytium_dp_wait_source_oui(phytium_dp);
 
@@ -708,21 +724,6 @@ phytium_dp_aux_supports_hdr_backlight(struct phytium_dp_device *phytium_dp)
 #if BL_DEBUG
 		pr_info("Panel doesn't support HDR backlight control, tcon version %d < 1\n", tcon_cap[0]);
 #endif
-		return false;
-	}
-	/*
-	 * If we don't have HDR static metadata there is no way to
-	 * runtime detect used range for nits based control. For now
-	 * do not use Intel proprietary eDP backlight control if we
-	 * don't have this data in panel EDID. In case we find panel
-	 * which supports only nits based control, but doesn't provide
-	 * HDR static metadata we need to start maintaining table of
-	 * ranges for such panels.
-	 */
-	if (!(connector->hdr_sink_metadata.hdmi_type1.metadata_type &
-	      BIT(HDMI_STATIC_METADATA_TYPE1))) {
-		DRM_INFO("Panel is missing HDR static metadata."
-				  "Possible support for Intel HDR backlight interface is not used.\n");
 		return false;
 	}
 
@@ -953,7 +954,8 @@ void phytium_dp_panel_init_backlight_funcs(struct phytium_dp_device *phytium_dp)
 	}
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
-	if (phytium_dp_aux_supports_hdr_backlight(phytium_dp)) {
+	phytium_dp->hdr_support = phytium_dp_aux_supports_hdr_backlight(phytium_dp);
+	if (phytium_dp->hdr_support) {
 		DRM_DEBUG_KMS("HDR Backlight Control Supported!\n");
 		phytium_dp->panel.setup_backlight = phytium_dp_aux_hdr_setup_backlight;
 		phytium_dp->panel.set_backlight = phytium_dp_aux_hdr_set_backlight;
@@ -1114,7 +1116,8 @@ bool phytium_panel_poweron(struct phytium_panel *panel)
 		}
 		mutex_unlock(&panel->panel_lock);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
-		phytium_edp_init_source_oui(phytium_dp, false);
+		if (phytium_dp->hdr_support)
+			phytium_edp_init_source_oui(phytium_dp, false);
 #endif
 	}
 	return success;
