@@ -20,6 +20,9 @@
 #include "phytium_dp_reg.h"
 #include "preprocess/ftd330_dc_preprocess.h"
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#include <drm/drm_print.h>
+#endif
 #if KERNEL_VERSION(5, 5, 0) <= LINUX_VERSION_CODE
 #include <drm/drm_vblank.h>
 #endif

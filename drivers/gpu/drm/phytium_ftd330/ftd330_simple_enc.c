@@ -409,7 +409,11 @@ static int encoder_probe(struct platform_device *pdev)
 	return component_add(dev, &encoder_component_ops);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void encoder_remove(struct platform_device *pdev)
+#else
 static int encoder_remove(struct platform_device *pdev)
+#endif
 {
 	struct device *dev = &pdev->dev;
 
@@ -417,7 +421,11 @@ static int encoder_remove(struct platform_device *pdev)
 
 	dev_set_drvdata(dev, NULL);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+	return;
+#else
 	return 0;
+#endif
 }
 
 struct platform_driver simple_encoder_driver = {

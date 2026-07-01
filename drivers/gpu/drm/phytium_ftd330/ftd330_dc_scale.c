@@ -241,25 +241,40 @@ void phytium_dc_scaling_config(struct dc_hw *hw, u8 plane_id, struct dc_hw_posit
 		memset(&kernel_info_width, 0, sizeof(struct filter_blit_array));
 		kernel_info_width.kernelStates = tmp;
 		memset(kernel_info_width.kernelStates, 0, KERNELSTATES);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+		kernel_neon_begin(NULL);
+#else
 		kernel_neon_begin();
+#endif
 		dc_calculate_sync_table(FRAMEBUFFER_HORIZONTAL_FILTER_TAP,
 					scale->src_w,
 					scale->dst_w,
 					&kernel_info_width);
 		memset(scale->coef_h, 0, sizeof(scale->coef_h));
 		memcpy(scale->coef_h, kernel_info_width.kernelStates + 1, KERNELSTATES - 4);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+		kernel_neon_end(NULL);
+#else
 		kernel_neon_end();
-
+#endif
 		memset(&kernel_info_width, 0, sizeof(struct filter_blit_array));
 		kernel_info_width.kernelStates = tmp;
 		memset(kernel_info_width.kernelStates, 0, KERNELSTATES);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+		kernel_neon_begin(NULL);
+#else
 		kernel_neon_begin();
+#endif
 		dc_calculate_sync_table(FRAMEBUFFER_FILTER_TAP, scale->src_h,
 				     scale->dst_h, &kernel_info_width);
 
 		memset(scale->coef_v, 0, sizeof(scale->coef_v));
 		memcpy(scale->coef_v, kernel_info_width.kernelStates + 1, KERNELSTATES - 4);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+		kernel_neon_end(NULL);
+#else
 		kernel_neon_end();
+#endif
 
 		kfree(tmp);
 	}

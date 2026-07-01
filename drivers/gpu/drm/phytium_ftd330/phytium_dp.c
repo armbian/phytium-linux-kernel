@@ -8,6 +8,10 @@
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 18)
 #include <linux/acpi.h>
 #endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+#include <drm/drm_edid.h>
+#include <drm/drm_eld.h>
+#endif
 
 #include "phytium_dp.h"
 #include "phytium_dp_reg.h"
@@ -25,7 +29,6 @@
 #ifdef CONFIG_PHYTIUM_LANE_TRAIN
 static int phytium_rate[] = {162000, 270000, 540000, 810000};
 #endif
-
 // #ifdef DRM_DEBUG_KMS
 // #undef DRM_DEBUG_KMS
 // #endif
@@ -142,7 +145,12 @@ static void phytium_calculate_luminance_range(struct phytium_dp_device *phytium_
 												bool reset)
 {
 	struct drm_connector *connector = &phytium_dp->connector;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+	struct hdr_static_metadata *hdr_metadata =
+		&connector->display_info.hdr_sink_metadata.hdmi_type1;
+#else
 	struct hdr_static_metadata *hdr_metadata = &connector->hdr_sink_metadata.hdmi_type1;
+#endif
 	struct phytium_luminance_range_info *luminance_range =
 		&phytium_dp->luminance_range;
 	static const u8 pre_computed_values[] = {
@@ -3129,7 +3137,9 @@ void phytium_power_off_extra_display(struct ftd330_drm_private *priv)
 		if (!priv->phytium_dp[i] || (priv->phytium_dp[i]->connector.status == connector_status_disconnected && !(priv->info.edp_mask & BIT(i)))) {
 				phytium_writel_reg(priv, SST_MST_SOURCE_0_DISABLE,group_offset, PHYTIUM_DP_VIDEO_STREAM_ENABLE);
 				dc_hw_stop_trigger(&dc->hw, i);
+#ifdef CONFIG_PHYTIUM_POWER_OPERATION
 				phytium_display_power_request_off(priv->drm_dev, i);
+#endif
 		}				
 	}
 }

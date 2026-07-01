@@ -1293,8 +1293,11 @@ static int ftd330_dc_check_plane(struct device *dev, struct ftd330_plane *plane,
 			return -EINVAL;
 		}
 	}
-
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
 	crtc_state = drm_atomic_get_existing_crtc_state(state->state, crtc);
+#else
+	crtc_state = drm_atomic_get_new_crtc_state(state->state, crtc);
+#endif
 	if (IS_ERR(crtc_state))
 		return -EINVAL;
 
@@ -2671,13 +2674,17 @@ static int dc_be_probe(struct platform_device *pdev)
 	/* TODO */
 	return ret;
 }
-
+#if KERNEL_VERSION(6, 11, 0) > LINUX_VERSION_CODE
 static int dc_be_remove(struct platform_device *pdev)
 {
 	int ret = 0;
-	/* TODO */
 	return ret;
 }
+#else
+static void dc_be_remove(struct platform_device *pdev)
+{
+}
+#endif
 
 static int dc_fe0_probe(struct platform_device *pdev)
 {
@@ -2685,13 +2692,18 @@ static int dc_fe0_probe(struct platform_device *pdev)
 	/* TODO */
 	return ret;
 }
-
+#if KERNEL_VERSION(6, 11, 0) > LINUX_VERSION_CODE
 static int dc_fe0_remove(struct platform_device *pdev)
 {
 	int ret = 0;
 	/* TODO */
 	return ret;
 }
+#else
+static void dc_fe0_remove(struct platform_device *pdev)
+{
+}
+#endif
 
 static int dc_fe1_probe(struct platform_device *pdev)
 {
@@ -2700,12 +2712,19 @@ static int dc_fe1_probe(struct platform_device *pdev)
 	return ret;
 }
 
+#if KERNEL_VERSION(6, 11, 0) > LINUX_VERSION_CODE
 static int dc_fe1_remove(struct platform_device *pdev)
 {
 	int ret = 0;
 	/* TODO */
 	return ret;
 }
+#else
+static void dc_fe1_remove(struct platform_device *pdev)
+{
+}
+#endif
+
 
 static int dc_wb_probe(struct platform_device *pdev)
 {
@@ -2714,13 +2733,18 @@ static int dc_wb_probe(struct platform_device *pdev)
 	return ret;
 }
 
+#if KERNEL_VERSION(6, 11, 0) > LINUX_VERSION_CODE
 static int dc_wb_remove(struct platform_device *pdev)
 {
 	int ret = 0;
 	/* TODO */
 	return ret;
 }
-
+#else
+static void dc_wb_remove(struct platform_device *pdev)
+{
+}
+#endif
 //struct platform_driver dc_platform_driver = {
 //	.probe = dc_probe,
 //	.remove = dc_remove,

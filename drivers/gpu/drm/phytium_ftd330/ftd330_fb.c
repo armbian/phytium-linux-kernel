@@ -135,13 +135,23 @@ struct drm_framebuffer *ftd330_fb_alloc(struct drm_device *dev,
 	struct ftd330_drm_private *priv = dev->dev_private;
 	int ret, i;
 	u64 addr;
+#if LINUX_VERSION_CODE > KERNEL_VERSION(6, 17, 0)
+	const struct drm_format_info *info;
+#endif
 
 	fb = kzalloc(sizeof(*fb), GFP_KERNEL);
 	if (!fb)
 		return ERR_PTR(-ENOMEM);
-
+#if LINUX_VERSION_CODE > KERNEL_VERSION(6, 17, 0)
+	info = drm_get_format_info(dev, mode_cmd->pixel_format, mode_cmd->modifier[0]);
+	if (!info) {
+		kfree(fb);
+		return ERR_PTR(-EINVAL);
+	}
+	drm_helper_mode_fill_fb_struct(dev, fb, info, mode_cmd);
+#else
 	drm_helper_mode_fill_fb_struct(dev, fb, mode_cmd);
-
+#endif
 	for (i = 0; i < num_planes; i++) {
 		addr = obj[i]->iova + mode_cmd->offsets[i];
 		fb->obj[i] = &obj[i]->base;
@@ -171,7 +181,10 @@ struct drm_framebuffer *ftd330_fb_alloc(struct drm_device *dev,
 }
 
 static struct drm_framebuffer *ftd330_fb_create(struct drm_device *dev, struct drm_file *file_priv,
-					    const struct drm_mode_fb_cmd2 *mode_cmd)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+const struct drm_format_info *fb_info,
+#endif
+const struct drm_mode_fb_cmd2 *mode_cmd)
 {
 	struct drm_framebuffer *fb;
 	const struct drm_format_info *info;
@@ -182,7 +195,11 @@ static struct drm_framebuffer *ftd330_fb_create(struct drm_device *dev, struct d
 	unsigned char i, num_planes;
 	int ret = 0;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+	info = fb_info;
+#else
 	info = drm_get_format_info(dev, mode_cmd);
+#endif
 	if (!info)
 		return ERR_PTR(-EINVAL);
 
@@ -326,6 +343,16 @@ static const struct drm_format_info *ftd330_lookup_format_info(const struct drm_
 	return NULL;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+static const struct drm_format_info *ftd330_get_format_info(u32 pixel_format, u64 modifier)
+{
+	if (fourcc_mod_is_custom_format(modifier))
+		return ftd330_lookup_format_info(ftd330_formats_custom,
+			ARRAY_SIZE(ftd330_formats_custom), pixel_format);
+	else
+		return NULL;
+}
+#else
 static const struct drm_format_info *ftd330_get_format_info(const struct drm_mode_fb_cmd2 *cmd)
 {
 	if (fourcc_mod_is_custom_format(cmd->modifier[0]))
@@ -334,7 +361,7 @@ static const struct drm_format_info *ftd330_get_format_info(const struct drm_mod
 	else
 		return NULL;
 }
-
+#endif
 static void _ftd330_drm_atomic_helper_commit_hw_done(struct drm_atomic_state *old_state)
 {
 	struct drm_crtc_state *old_crtc_state, *new_crtc_state;
@@ -444,7 +471,9 @@ static void ftd330_atomic_commit_tail(struct drm_atomic_state *old_state)
 static const struct drm_mode_config_funcs ftd330_mode_config_funcs = {
 	.fb_create = ftd330_fb_create,
 	.get_format_info = ftd330_get_format_info,
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 17, 0)
 	.output_poll_changed = drm_fb_helper_output_poll_changed,
+#endif
 	.atomic_check = drm_atomic_helper_check,
 	.atomic_commit = drm_atomic_helper_commit,
 };

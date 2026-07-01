@@ -6,7 +6,9 @@
 
 #ifndef __PHYTIUM_PANEL_H__
 #define __PHYTIUM_PANEL_H__
-
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#include <linux/backlight.h>
+#endif
 #include "phytium_dp.h"
 #include "phytium_edp_pwm.h"
 

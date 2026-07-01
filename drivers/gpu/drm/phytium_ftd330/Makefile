@@ -3,6 +3,8 @@ ccflags-y := -I $(srctree)/$(src)
 ccflags-y += -I $(srctree)/$(src)/FTD330
 #ccflags-y += -Wall  -Wextra
 
+ccflags-y += $(PHYTIUM_CPPFLAGS)
+
 ftd330-drm-dc-y := ftd330_crtc.o \
 		ftd330_drv.o \
 		ftd330_fb.o \

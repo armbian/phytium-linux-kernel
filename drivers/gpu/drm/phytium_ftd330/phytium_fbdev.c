@@ -3,6 +3,7 @@
  *
  * Copyright (C) 2021-2025 Phytium Technology Co., Ltd.
  */
+#include <linux/version.h>
 #include <drm/drm.h>
 #include <drm/drm_fb_helper.h>
 #include <drm/drm_crtc_helper.h>
@@ -11,31 +12,45 @@
 #include "ftd330_gem.h"
 #include "ftd330_fb.h"
 #include "phytium_fbdev.h"
-#if KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE
+
+#if KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE && LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 #include <drm/drm_fbdev_generic.h>
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#include <drm/clients/drm_client_setup.h>
 #endif
 
 #define	PHYTIUM_MAX_CONNECTOR	1
 #define	helper_to_drm_private(x) container_of(x, struct ftd330_drm_private, fbdev_helper)
 
-#if KERNEL_VERSION(6, 6, 0) > LINUX_VERSION_CODE
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0) || LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
 static int phytium_fbdev_mmap(struct fb_info *info, struct vm_area_struct *vma)
 {
 	struct drm_fb_helper *helper = info->par;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+	struct ftd330_drm_private *priv = helper->dev->dev_private;
+#else
 	struct ftd330_drm_private *priv = helper_to_drm_private(helper);
+#endif
 
 	return ftd330_gem_mmap_obj(&priv->fbdev_phytium_gem->base, vma);
 }
 
 static struct fb_ops phytium_fbdev_ops = {
 	.owner = THIS_MODULE,
-	 DRM_FB_HELPER_DEFAULT_OPS,
+	DRM_FB_HELPER_DEFAULT_OPS,
 	.fb_mmap = phytium_fbdev_mmap,
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0)
 	.fb_fillrect = drm_fb_helper_cfb_fillrect,
 	.fb_copyarea = drm_fb_helper_cfb_copyarea,
 	.fb_imageblit = drm_fb_helper_cfb_imageblit,
+#endif
 };
+#endif
 
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0)
 static int
 phytium_drm_fbdev_create(struct drm_fb_helper *helper, struct drm_fb_helper_surface_size *sizes)
 {
@@ -120,10 +135,95 @@ static const struct drm_fb_helper_funcs phytium_drm_fb_helper_funcs = {
 #endif
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+static const struct drm_fb_helper_funcs phytium_drm_fbdev_helper_funcs = {
+};
+static int phytium_drm_fbdev_create_client(struct drm_fb_helper *helper,
+					   struct drm_fb_helper_surface_size *sizes)
+{
+	struct ftd330_drm_private *priv = helper->dev->dev_private;
+	struct drm_mode_fb_cmd2 mode_cmd = { 0 };
+	struct drm_framebuffer *phytium_fb;
+	struct fb_info *fbi;
+	unsigned int bytes_per_pixel;
+	unsigned long offset;
+	size_t size;
+	int ret;
+
+	bytes_per_pixel = DIV_ROUND_UP(sizes->surface_bpp, 8);
+	mode_cmd.width = sizes->surface_width;
+	mode_cmd.height = sizes->surface_height;
+	mode_cmd.pitches[0] = ALIGN(sizes->surface_width * bytes_per_pixel, 128);
+	mode_cmd.pixel_format = drm_mode_legacy_fb_format(sizes->surface_bpp,
+							  sizes->surface_depth);
+	size = PAGE_ALIGN(mode_cmd.pitches[0] * mode_cmd.height);
+
+	priv->fbdev_phytium_gem = ftd330_gem_create_object(helper->dev, size);
+	if (IS_ERR(priv->fbdev_phytium_gem)) {
+		ret = PTR_ERR(priv->fbdev_phytium_gem);
+		priv->fbdev_phytium_gem = NULL;
+		DRM_DEV_ERROR(helper->dev->dev, "Failed to create gem object\n");
+		return ret;
+	}
+
+	fbi = helper->info;
+	if (!fbi) {
+		ret = -ENOMEM;
+		DRM_DEV_ERROR(helper->dev->dev, "Failed to create framebuffer info.\n");
+		goto out_free_gem;
+	}
+
+	ret = fb_alloc_cmap(&fbi->cmap, 256, 0);
+	if (ret) {
+		DRM_DEV_ERROR(helper->dev->dev, "Failed to allocate color map.\n");
+		goto out_release_info;
+	}
+
+	phytium_fb = ftd330_fb_alloc(helper->dev, &mode_cmd, &priv->fbdev_phytium_gem, 1);
+	if (IS_ERR(phytium_fb)) {
+		ret = PTR_ERR(phytium_fb);
+		DRM_DEV_ERROR(helper->dev->dev, "Failed to alloc DRM framebuffer.\n");
+		goto out_free_info;
+	}
+
+	helper->fb = phytium_fb;
+	helper->funcs = &phytium_drm_fbdev_helper_funcs;
+	drm_fb_helper_fill_info(fbi, helper, sizes);
+	fbi->skip_vt_switch = true;
+	fbi->fbops = &phytium_fbdev_ops;
+
+	offset = fbi->var.xoffset * bytes_per_pixel;
+	offset += fbi->var.yoffset * phytium_fb->pitches[0];
+	fbi->screen_base = priv->fbdev_phytium_gem->cookie + offset;
+	fbi->screen_size = priv->fbdev_phytium_gem->base.size;
+	fbi->fix.smem_len = priv->fbdev_phytium_gem->base.size;
+
+	return 0;
+
+out_free_info:
+	fb_dealloc_cmap(&fbi->cmap);
+out_release_info:
+	framebuffer_release(fbi);
+out_free_gem:
+	ftd330_gem_free_object(&priv->fbdev_phytium_gem->base);
+	priv->fbdev_phytium_gem = NULL;
+	return ret;
+}
+
+int phytium_drm_fbdev_probe(struct drm_fb_helper *helper,
+			    struct drm_fb_helper_surface_size *sizes)
+{
+	return phytium_drm_fbdev_create_client(helper, sizes);
+}
+#endif
+
 void phytium_drm_fbdev_init(struct ftd330_drm_private *priv)
 {
 	struct drm_device *dev = priv->drm_dev;
-#if KERNEL_VERSION(6, 1, 0) >= LINUX_VERSION_CODE
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+	drm_client_setup(dev, NULL);
+	return;
+#elif KERNEL_VERSION(6, 1, 0) >= LINUX_VERSION_CODE
 	struct drm_fb_helper *helper;
 	int ret;
 
@@ -178,4 +278,3 @@ void phytium_drm_fbdev_fini(struct drm_device *dev)
 	return;
 #endif
 }
-

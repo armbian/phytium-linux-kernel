@@ -11,6 +11,10 @@
 #else
 #include <drm/drm_dp_helper.h>
 #endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+#include <drm/drm_edid.h>
+#endif
+
 #include "ftd330_dc.h"
 #include "ftd330_crtc.h"
 #include "phytium_dp.h"

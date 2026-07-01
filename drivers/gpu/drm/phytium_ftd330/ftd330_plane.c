@@ -4,9 +4,7 @@
  */
 #include <linux/file.h>
 #include <linux/version.h>
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 18)
 #include <linux/debugfs.h>
-#endif
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_plane_helper.h>
@@ -657,7 +655,6 @@ static void ftd330_plane_early_unregister(struct drm_plane *plane)
 static int ftd330_primary_plane_get_scanout_buffer(struct drm_plane *plane,
 										struct drm_scanout_buffer *sb)
 {
-	int ret = 0;
 	struct drm_device *drm_dev = NULL;;
 	struct drm_plane_state *state = NULL;
 	struct drm_framebuffer *old_fb = NULL;
@@ -668,6 +665,9 @@ static int ftd330_primary_plane_get_scanout_buffer(struct drm_plane *plane,
 	struct drm_crtc *crtc = NULL;
 	struct ftd330_crtc *ftd330_crtc = NULL;
 	struct drm_mode_fb_cmd2 cmd;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
+	int ret = 0;
+#endif
 
 	if (!plane)
 		goto out;
@@ -694,18 +694,26 @@ static int ftd330_primary_plane_get_scanout_buffer(struct drm_plane *plane,
 	/*create a new buffer and use it as scanout buffer*/
 	size = PAGE_ALIGN(ALIGN(old_fb->width * 4, 128)*old_fb->height);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 	ret = mutex_lock_interruptible(&drm_dev->struct_mutex);
 	if (ret < 0) {
 		DRM_ERROR("failed to get mutex lock\n");
 		return ret;
 	}
+#endif
 
 	scanout_gem = ftd330_gem_create_object(drm_dev, size);
 	if (!scanout_gem) {
 		DRM_ERROR("failed to create scanout gem object\n");
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
+		mutex_unlock(&drm_dev->struct_mutex);
+#endif
 		return -ENOMEM;
 	}
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 	mutex_unlock(&drm_dev->struct_mutex);
+#endif
 
 	ftd330_crtc = to_ftd330_crtc(crtc);
 
@@ -736,8 +744,12 @@ static int ftd330_primary_plane_get_scanout_buffer(struct drm_plane *plane,
 
 	sb->width = old_fb->width;
 	sb->height = old_fb->height;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+	sb->format = drm_get_format_info(drm_dev, cmd.pixel_format, cmd.modifier[0]);
+#else
 	sb->format = drm_get_format_info(drm_dev, &cmd);
- 	sb->pitch[0] =  ALIGN(old_fb->width * 4, 128);
+#endif
+	sb->pitch[0] =  ALIGN(old_fb->width * 4, 128);
 
 	DRM_DEBUG_KMS("crtc:%d,sb:width:%d,height:%d,depth:%d,pitch:%d\n",crtc_index, sb->width,
 						sb->height,sb->format->depth,sb->pitch[0]);

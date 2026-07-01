@@ -12,6 +12,9 @@
 #endif
 #include <drm/drm_file.h>
 #include <drm/drm_atomic.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+#include <drm/drm_edid.h>
+#endif
 #include "ftd330_drv.h"
 #include "ftd330_dc_hw.h"
 #include "ftd330_dc.h"

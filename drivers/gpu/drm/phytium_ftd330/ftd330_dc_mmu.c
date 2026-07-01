@@ -755,6 +755,9 @@ int dc_mmu_unmap_memory_and_flush(struct drm_device *dev, dc_mmu_pt mmu, u32 gpu
 	struct ftd330_dc *dc = NULL;
 	int ret;
 
+	if (!mmu_construct)
+		return -EINVAL;
+
 	if (!priv->dc_dev)
 		return -EINVAL;
 
@@ -776,6 +779,9 @@ int dc_mmu_map_memory_and_flush(struct drm_device *dev, dc_mmu_pt mmu,
 {
 	struct ftd330_dc *dc;
 	int ret;
+
+	if (!mmu_construct)
+		return -EINVAL;
 
 	dc = dc_mmu_get_dc(dev);
 	if (!dc)

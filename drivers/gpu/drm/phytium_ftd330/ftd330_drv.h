@@ -9,12 +9,13 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/version.h>
-
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#include <drm/drm_print.h>
+#endif
 #include <drm/drm_gem.h>
 #if KERNEL_VERSION(5, 5, 0) > LINUX_VERSION_CODE
 #include <drm/drmP.h>
 #endif
-
 
 #include "ftd330_plane.h"
 #ifdef CONFIG_PHYTIUM_MMU

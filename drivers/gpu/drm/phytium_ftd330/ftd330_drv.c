@@ -13,13 +13,19 @@
 #include <drm/drm_crtc_helper.h>
 #include <drm/drm_fb_helper.h>
 #include <drm/drm_of.h>
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+#include <linux/aperture.h>
+#include <drm/drm_print.h>
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
 #include <drm/drm_aperture.h>
 #endif
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
 #include <drm/drm_probe_helper.h>
 #endif
 #include <drm/drm_atomic_helper.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#include <drm/clients/drm_client_setup.h>
+#endif
 #if KERNEL_VERSION(5, 5, 0) <= LINUX_VERSION_CODE
 #include <drm/drm_debugfs.h>
 #include <drm/drm_drv.h>
@@ -131,6 +137,11 @@ static const struct file_operations fops = {
 	.poll = drm_poll,
 	.read = drm_read,
 	.mmap = ftd330_gem_mmap,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+	.llseek = noop_llseek,
+	.get_unmapped_area = drm_gem_get_unmapped_area,
+	.fop_flags = FOP_UNSIGNED_OFFSET,
+#endif
 };
 
 #ifdef CONFIG_DEBUG_FS
@@ -234,7 +245,9 @@ static struct drm_driver ftd330_drm_driver = {
 #else
 	.driver_features = DRIVER_MODESET | DRIVER_ATOMIC | DRIVER_GEM,
 #endif
+#if LINUX_VERSION_CODE <= KERNEL_VERSION(6, 12, 0)
 	.lastclose = drm_fb_helper_lastclose,
+#endif
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 	.gem_free_object	= ftd330_gem_free_object,
 	.gem_vm_ops		= &ftd330_vm_ops,
@@ -265,9 +278,14 @@ static struct drm_driver ftd330_drm_driver = {
 	.ioctls = ftd330_ioctls,
 	.num_ioctls = ARRAY_SIZE(ftd330_ioctls),
 	.fops = &fops,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+	.fbdev_probe = phytium_drm_fbdev_probe,
+#endif
 	.name = DRV_NAME,
 	.desc = DRV_DESC,
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 14, 0)
 	.date = DRV_DATE,
+#endif
 	.major = DRV_MAJOR,
 	.minor = DRV_MINOR,
 };
@@ -377,8 +395,9 @@ static int phytium_remove_conflicting_framebuffer(struct ftd330_drm_private *pri
 		DRM_ERROR("bad physical start address\n");
 		return -1;
 	}
-
-#if LINUX_VERSION_CODE > KERNEL_VERSION(5, 20, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+	return aperture_remove_conflicting_devices(base, size, DRV_NAME);
+#elif LINUX_VERSION_CODE > KERNEL_VERSION(5, 20, 0)
 	return drm_aperture_remove_conflicting_framebuffers(base,
 					size,&ftd330_drm_driver);
 #else
@@ -1079,7 +1098,11 @@ static int phytium_detach_pm_domains(struct device *dev,
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
+static void ftd330_drm_platform_remove(struct platform_device *pdev)
+#else
 static int ftd330_drm_platform_remove(struct platform_device *pdev)
+#endif
 {
 	struct drm_device *dev = dev_drm;
 	struct ftd330_drm_private *priv = dev->dev_private;
@@ -1119,8 +1142,11 @@ static int ftd330_drm_platform_remove(struct platform_device *pdev)
 	dev->dev_private = NULL;
 	dev_set_drvdata(&pdev->dev, NULL);
 	drm_dev_put(dev);
-
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 18)
+	return;
+#else
 	return 0;
+#endif
 }
 
 
@@ -1193,6 +1219,8 @@ module_exit(ftd330_drm_exit);
 MODULE_DESCRIPTION("Phytium DRM Driver");
 MODULE_LICENSE("GPL v2");
 MODULE_VERSION(DC_DRIVER_VERSION);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
+MODULE_IMPORT_NS("DMA_BUF");
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
 MODULE_IMPORT_NS(DMA_BUF);
 #endif

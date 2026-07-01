@@ -698,7 +698,12 @@ phytium_dp_aux_supports_hdr_backlight(struct phytium_dp_device *phytium_dp)
 	 * HDR static metadata we need to start maintaining table of
 	 * ranges for such panels.
 	 */
-	if (!(connector->hdr_sink_metadata.hdmi_type1.metadata_type &
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+	struct hdr_sink_metadata *sink_metadata = &connector->display_info.hdr_sink_metadata;
+#else
+	struct hdr_sink_metadata *sink_metadata = &connector->hdr_sink_metadata;
+#endif
+	if (!(sink_metadata->hdmi_type1.metadata_type &
 	      BIT(HDMI_STATIC_METADATA_TYPE1))) {
 		DRM_INFO("Panel is missing HDR static metadata."
 				  "Possible support for Intel HDR backlight interface is not used.\n");
