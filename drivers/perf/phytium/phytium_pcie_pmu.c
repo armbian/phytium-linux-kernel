@@ -1431,8 +1431,8 @@ void phytium_pcie_pmu_enable(struct pmu *pmu)
 					pcie_pmu->cnts_num);
 
 	if (event_added) {
-		pcie_pmu->ops->clear_all_counters(pcie_pmu);
 		pcie_pmu->ops->enable_clk(pcie_pmu);
+		pcie_pmu->ops->clear_all_counters(pcie_pmu);
 		pcie_pmu->ops->start_all_counters(pcie_pmu);
 	}
 }
@@ -1582,7 +1582,8 @@ static int phytium_pcie_pmu_init_irq(struct phytium_pcie_pmu *pcie_pmu,
 	if (irq < 0)
 		return irq;
 
-	phytium_pcie_pmu_clear_all_counters(pcie_pmu);
+	pcie_pmu->ops->enable_clk(pcie_pmu);
+	pcie_pmu->ops->reset_pmu(pcie_pmu);
 
 	ret = devm_request_irq(&pdev->dev, irq,
 				phytium_pcie_pmu_overflow_handler,
@@ -1712,8 +1713,6 @@ static int phytium_pcie_pmu_init_data(struct platform_device *pdev,
 		pcie_pmu->clk_bits = PCIEV2_PMU_CLK_EN_BIT;
 		pcie_pmu->irq_bit = 2 - pcie_pmu->dev_id;
 	}
-
-	pcie_pmu->ops->reset_pmu(pcie_pmu);
 
 	return 0;
 }
