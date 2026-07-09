@@ -24,6 +24,65 @@
 #include <linux/sched.h>
 #include <linux/smp.h>
 #include <linux/delay.h>
+#ifdef CONFIG_ARCH_PHYTIUM
+#include <linux/dmi.h>
+#include <asm/phytium_cputype.h>
+#endif
+
+#ifdef CONFIG_ARCH_PHYTIUM
+#define DMI_PROCESSOR_VERSION_OFFSET	0x10
+#define DMI_PROCESSOR_MIN_LENGTH	48
+#define MODEL_NAME_LEN			64
+
+/**
+ * find_dmi_processor_version - Callback function used to get processor version from DMI
+ * @dm: DMI header structure
+ * @private: Private data (processor version string)
+ *
+ * This function is a callback used to retrieve the processor version
+ * from the DMI table.
+ */
+static void find_dmi_processor_version(const struct dmi_header *dm,
+				       void *private)
+{
+	const char *d = (const char *)dm;
+	char *dmi_processor_ver = (char *)private;
+
+	if (dm->type == DMI_ENTRY_PROCESSOR &&
+	    dm->length >= DMI_PROCESSOR_MIN_LENGTH) {
+		const char *bp = (const char *)dm + dm->length;
+		const char *nsp;
+		u8 s = d[DMI_PROCESSOR_VERSION_OFFSET];
+
+		if (s) {
+			while (--s > 0 && *bp)
+				bp += strlen(bp) + 1;
+
+			nsp = bp;
+			while (*nsp == ' ')
+				nsp++;
+
+			if (*nsp != '\0')
+				strscpy_pad(dmi_processor_ver, bp,
+					    MODEL_NAME_LEN);
+		}
+	}
+}
+
+static const char *get_arm64_model_name(char *model_name, size_t len)
+{
+	u32 midr = read_cpuid_id();
+
+	model_name[0] = '\0';
+	if (!dmi_walk(find_dmi_processor_version, model_name) && model_name[0])
+		return model_name;
+
+	snprintf(model_name, len, "ARMv8 Processor rev %d (%s)",
+		 MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);
+
+	return model_name;
+}
+#endif
 
 /*
  * In case the boot CPU is hotpluggable, we record its initial state and
@@ -178,6 +237,13 @@ static int c_show(struct seq_file *m, void *v)
 {
 	int i, j;
 	bool compat = personality(current->personality) == PER_LINUX32;
+#ifdef CONFIG_ARCH_PHYTIUM
+	bool phytium_soc = is_phytium_soc();
+	char arm64_model_name[MODEL_NAME_LEN];
+
+	if (phytium_soc)
+		get_arm64_model_name(arm64_model_name, sizeof(arm64_model_name));
+#endif
 
 	for_each_online_cpu(i) {
 		struct cpuinfo_arm64 *cpuinfo = &per_cpu(cpu_data, i);
@@ -189,9 +255,17 @@ static int c_show(struct seq_file *m, void *v)
 		 * "processor".  Give glibc what it expects.
 		 */
 		seq_printf(m, "processor\t: %d\n", i);
+#ifdef CONFIG_ARCH_PHYTIUM
+		if (phytium_soc)
+			seq_printf(m, "model name\t: %s\n", arm64_model_name);
+		else if (compat)
+			seq_printf(m, "model name\t: ARMv8 Processor rev %d (%s)\n",
+				   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);
+#else /* CONFIG_ARCH_PHYTIUM */
 		if (compat)
 			seq_printf(m, "model name\t: ARMv8 Processor rev %d (%s)\n",
 				   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);
+#endif
 
 		seq_printf(m, "BogoMIPS\t: %lu.%02lu\n",
 			   loops_per_jiffy / (500000UL/HZ),
