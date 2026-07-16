@@ -7,11 +7,11 @@ maintainers:
   - Peng Min <pengmin1540@phytium.com.cn>
 
 allOf:
-  - $ref: spi-v2-controller.yaml#
+  - $ref: spi-controller.yaml#
 
 properties:
   compatible:
-    const: phytium,spi-v2
+    const: phytium,spi-2.0
 
   reg:
     minItems: 1
