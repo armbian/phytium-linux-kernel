@@ -48,8 +48,9 @@ static ssize_t debug_store(struct device *dev,
 		struct device_attribute *da, const char *buf,
 		size_t size)
 {
-	u8 loc, dis_en, status = 0;
-	char *p;
+	u8 loc, dis_en;
+	int ret;
+	char *orig, *p;
 	char *token;
 	long value;
 	u32 reg;
@@ -58,27 +59,32 @@ static ssize_t debug_store(struct device *dev,
 	dev_info(dev, "echo alive(1)/debug(0) enable(1)/disable(0) > debug\n");
 	dev_info(dev, "Example:echo 0 1 > debug; Enable Debug Function\n");
 
-	p = kmalloc(size, GFP_KERNEL);
-	if (!p)
+	orig = kmalloc(size, GFP_KERNEL);
+	if (!orig)
 		return -ENOMEM;
-	strscpy(p, buf, size);
+	strscpy(orig, buf, size);
+	p = orig;
 
 	token = strsep(&p, " ");
-	if (!token)
-		return -EINVAL;
+	if (!token) {
+		ret = -EINVAL;
+		goto out_free;
+	}
 
-	status = kstrtol(token, 0, &value);
-	if (status)
-		return status;
+	ret = kstrtol(token, 0, &value);
+	if (ret)
+		goto out_free;
 	loc = (u8)value;
 
 	token = strsep(&p, " ");
-	if (!token)
-		return -EINVAL;
+	if (!token) {
+		ret = -EINVAL;
+		goto out_free;
+	}
 
-	status = kstrtol(token, 0, &value);
-	if (status)
-		return status;
+	ret = kstrtol(token, 0, &value);
+	if (ret)
+		goto out_free;
 	dis_en = value;
 
 	reg = phytium_read_regfile(fts, SPI_REGFILE_DEBUG);
@@ -103,10 +109,11 @@ static ssize_t debug_store(struct device *dev,
 	}
 
 	phytium_write_regfile(fts, SPI_REGFILE_DEBUG, reg);
+	ret = size;
 
-	kfree(p);
-
-	return size;
+out_free:
+	kfree(orig);
+	return ret;
 }
 
 static DEVICE_ATTR_RW(debug);

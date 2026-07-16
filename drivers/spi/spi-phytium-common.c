@@ -202,7 +202,7 @@ void spi_phytium_write_pre(struct phytium_spi *fts, u8 cs, u8 dfs, u8 mode, u8 t
 		u8 flags, u8 spi_write_flag)
 {
 	struct msg *msg;
-	u32 len;
+	u32 len = 0;
 	u64 smem_tx;
 	u8 first = 1;
 	u64 tx_addr;
@@ -252,7 +252,7 @@ EXPORT_SYMBOL_GPL(spi_phytium_write_pre);
 int spi_phytium_flash_erase(struct phytium_spi *fts, u8 cs, u8 dfs, u8 mode,
 		u8 tmode, u8 flags, u8 cmd)
 {
-	u32 len;
+	u32 len = 0;
 	u64 smem_tx;
 	u8 first = 1;
 	u8 cmd_addr[8];
@@ -325,7 +325,7 @@ int spi_phytium_write(struct phytium_spi *fts, u8 cs, u8 dfs, u8 mode,
 		u8 tmode, u8 flags, u8 spi_write_flag)
 {
 	int ret;
-	u32 len;
+	u32 len = 0;
 	u64 smem_tx;
 	u8 first = 1;
 	u64 tx_addr;
@@ -394,15 +394,14 @@ int spi_phytium_read(struct phytium_spi *fts, u8 cs, u8 dfs, u8 mode,
 		u8 tmode, u8 flags)
 {
 	int ret;
-	u32 len;
+	u32 len = 0;
 	u64 smem_rx;
 	u8 first = 1;
 	u64 rx_addr;
 
 	do {
 		if (fts->dma_get_ddrdata)
-			len = min_t(u32, (u32)(fts->rx_end - fts->rx),
-					(u32)(fts->rx_end - fts->rx));
+			len = (u32)(fts->rx_end - fts->rx);
 		else
 			len = min_t(u32, (u32)(fts->rx_end - fts->rx), 128);
 
@@ -455,15 +454,14 @@ int spi_phytium_xfer(struct phytium_spi *fts, u8 cs, u8 dfs, u8 mode,
 		u8 tmode, u8 flags)
 {
 	int ret;
-	u32 len;
+	u32 len = 0;
 	u64 smem_tx, smem_rx;
 	u8 first = 1;
 	u64 tx_addr, rx_addr;
 
 	do {
 		if (fts->dma_get_ddrdata)
-			len = min_t(u32, (u32)(fts->rx_end - fts->rx),
-					(u32)(fts->rx_end - fts->rx));
+			len = (u32)(fts->rx_end - fts->rx);
 		else
 			len = min_t(u32, (u32)(fts->rx_end - fts->rx), 128);
 
@@ -503,7 +501,7 @@ int spi_phytium_xfer(struct phytium_spi *fts, u8 cs, u8 dfs, u8 mode,
 			fts->msg->data[24] = 1;
 		else
 			fts->msg->data[24] = flags;
-		fts->msg->data[24] = first;
+		fts->msg->data[25] = first;
 		ret = spi_phytium_set(fts);
 		if (ret) {
 			dev_err(&fts->master->dev, "AP <-> RV interaction failed\n");
