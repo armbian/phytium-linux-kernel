@@ -38,6 +38,9 @@
 #include <asm/exception.h>
 
 #include "irq-gic-common.h"
+#ifdef CONFIG_ARCH_PHYTIUM
+#include <asm/phytium_cputype.h>
+#endif
 
 #define ITS_FLAGS_CMDQ_NEEDS_FLUSHING		(1ULL << 0)
 #define ITS_FLAGS_WORKAROUND_CAVIUM_22375	(1ULL << 1)
@@ -655,6 +658,10 @@ static struct its_collection *its_build_mapti_cmd(struct its_node *its,
 
 	col = dev_event_to_col(desc->its_mapti_cmd.dev,
 			       desc->its_mapti_cmd.event_id);
+#ifdef CONFIG_ARCH_PHYTIUM
+	if (is_ps24080())
+		col->col_id = col->col_id % 256;
+#endif
 
 	its_encode_cmd(cmd, GITS_CMD_MAPTI);
 	its_encode_devid(cmd, desc->its_mapti_cmd.dev->device_id);
@@ -3248,7 +3255,14 @@ static void its_cpu_init_collection(struct its_node *its)
 
 	/* Perform collection mapping */
 	its->collections[cpu].target_address = target;
+#ifdef CONFIG_ARCH_PHYTIUM
+	if(is_ps24080())
+		its->collections[cpu].col_id = cpu % 256;
+	else
+		its->collections[cpu].col_id = cpu;
+#else
 	its->collections[cpu].col_id = cpu;
+#endif
 
 	its_send_mapc(its, &its->collections[cpu], 1);
 	its_send_invall(its, &its->collections[cpu]);
