@@ -414,6 +414,8 @@ static void phytium_dp_aux_enable_backlight(struct phytium_panel *panel)
 	int port = phytium_dp->port;
 	uint32_t group_offset = priv->dp_reg_base[port];
 	uint32_t reg;
+	struct phytium_bl_pwm_chip *pwm_chip = &panel->pwm_chip;
+	struct phytium_edp_backlight_info *bl_info = &panel->phytium_bl_info;
 
 	FTD330_LOG_TRACE;
 	if (drm_dp_dpcd_readb(&phytium_dp->aux,
@@ -453,6 +455,12 @@ static void phytium_dp_aux_enable_backlight(struct phytium_panel *panel)
 			      DP_EDP_BACKLIGHT_MODE_SET_REGISTER, &dpcd_buf);
 
 	panel->set_backlight(panel, panel->level);
+	/* For some panles require aux enable and pwm set.we
+	 * we need to enable pwm here.
+	*/
+	if (bl_info->pwm_set) {
+		pwm_phytium_enable(priv, pwm_chip);
+	}
 	/* For some OLED panels, such as Samsung,
 	   AUX enables the backlight while requiring
 	   gpio to pull high at the same time
@@ -472,10 +480,17 @@ static void phytium_dp_aux_disable_backlight(struct phytium_panel *panel)
 	int port = phytium_dp->port;
 	uint32_t group_offset = priv->dp_reg_base[port];
 	uint32_t reg;
+	struct phytium_bl_pwm_chip *pwm_chip = &panel->pwm_chip;
+	struct phytium_edp_backlight_info *bl_info = &panel->phytium_bl_info;
 
 	FTD330_LOG_TRACE;
 	set_aux_backlight_enable(panel, false);
-
+	/* For some panles require aux enable and pwm set.we
+	 * we need to disable pwm here.
+	*/
+	if (bl_info->pwm_set && pwm_chip->state_pm.enabled) {
+		pwm_phytium_disable(priv, pwm_chip);
+	}
 	/* For some OLED panels, such as Samsung,
 	   AUX disables the backlight while requiring
 	   gpio to pull low at the same time
