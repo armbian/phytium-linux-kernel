@@ -31,7 +31,7 @@
 #undef pr_fmt
 #define pr_fmt(fmt) "phytium_pcie_pmu: " fmt
 
-#define PCIE_PERF_DRIVER_VERSION "1.4.2"
+#define PCIE_PERF_DRIVER_VERSION "1.4.3"
 
 #define PHYTIUM_PCIE_MAX_COUNTERS       112
 #define PHYTIUM_PCIE_V1_COUNTERS_NUM    18
@@ -1162,8 +1162,6 @@ static void phytium_pcie_pmu_v1_disable_clk(struct phytium_pcie_pmu *pcie_pmu)
 {
 	u32 val;
 
-	writel(0x1, pcie_pmu->base + PCIE_CLEAR_EVENT);
-
 	val = readl(pcie_pmu->cfg_base);
 	val &= ~(pcie_pmu->clk_bits);
 
@@ -1468,14 +1466,13 @@ static irqreturn_t phytium_pcie_pmu_overflow_handler(int irq, void *dev_id)
 	unsigned long *used_mask = pcie_pmu->pmu_events.used_mask;
 	int event_added = bitmap_weight(used_mask, pcie_pmu->cnts_num);
 
+	if (!event_added)
+		return IRQ_NONE;
+
 	now_state = phytium_pcie_pmu_get_now_state(pcie_pmu);
 	if (now_state != PCIE_PMU_OVER_STATE)
 		return IRQ_NONE;
 
-	if (!event_added) {
-		pcie_pmu->ops->clear_all_counters(pcie_pmu);
-		return IRQ_HANDLED;
-	}
 	overflown = phytium_pcie_pmu_get_irq_flag(pcie_pmu);
 	stop_state = phytium_pcie_pmu_get_stop_state(pcie_pmu);
 
