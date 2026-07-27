@@ -3617,9 +3617,12 @@ void phytium_dp_phy_power_request_off(struct ftd330_drm_private *priv)
 {
 	int i = 0;
 	struct phytium_dp_device *phytium_dp = NULL;
+	int physical_port = 0;
 
 	for (i = 0;i < priv->info.total_pipes;i++) {
-		phytium_dp = priv->phytium_dp[i];
+		physical_port = phytium_display_virtual_to_physical(priv->info.pipe_mask, i);
+		phytium_dp = priv->phytium_dp[physical_port];
+
 		if (!phytium_dp->is_edp) {
 			phytium_dp->funcs->dp_hw_config_phy_power(phytium_dp, false);
 		}
