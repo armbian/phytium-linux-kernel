@@ -32,7 +32,7 @@
 #undef pr_fmt
 #define pr_fmt(fmt) "phytium_ddr_pmu: " fmt
 
-#define DDR_PERF_DRIVER_VERSION "1.4.0"
+#define DDR_PERF_DRIVER_VERSION "1.4.3"
 
 #define DDR_PMUV1_START_TIMER		0x000
 #define DDR_PMUV1_STOP_TIMER		0x004
@@ -1749,6 +1749,9 @@ static irqreturn_t phytium_ddr_pmu_v1_overflow_handler(int irq, void *dev_id)
 	int idx;
 	int event_added = bitmap_weight(used_mask, ddr_pmu->cnts_num);
 
+	if (!event_added)
+		return IRQ_NONE;
+
 	overflown = phytium_ddr_pmu_v1_get_irq_flag(ddr_pmu);
 
 	if (!test_bit(ddr_pmu->irq_bit, &overflown))
@@ -1771,11 +1774,6 @@ static irqreturn_t phytium_ddr_pmu_v1_overflow_handler(int irq, void *dev_id)
 		return IRQ_HANDLED;
 	}
 
-	if (!event_added) {
-		ddr_pmu->ops->clear_all_counters(ddr_pmu);
-		return IRQ_HANDLED;
-	}
-
 	return IRQ_NONE;
 }
 
@@ -1786,6 +1784,10 @@ static irqreturn_t phytium_ddr_pmu_v2_overflow_handler(int irq, void *dev_id)
 	int idx;
 	unsigned long *used_mask = ddr_pmu->pmu_events.used_mask;
 	u32 timer_int_sta, axi_int_sta;
+	int event_added = bitmap_weight(used_mask, ddr_pmu->cnts_num);
+
+	if (!event_added)
+		return IRQ_NONE;
 
 	timer_int_sta = readl(ddr_pmu->base + DDR_PMUV2_TIMER_INT_STA);
 	axi_int_sta = readl(ddr_pmu->base + DDR_PMUV2_AXI_MONITOR_INT_STA);
