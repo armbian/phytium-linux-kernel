@@ -23,7 +23,7 @@ static const struct phytmac_config phytium_1p0_config = {
 			| PHYTMAC_CAPS_START
 			| PHYTMAC_CAPS_JUMBO
 			| PHYTMAC_CAPS_LSO,
-	.queue_num = 4,
+	.queue_max_num = 4,
 };
 
 static const struct phytmac_config phytium_2p0_config = {
@@ -33,7 +33,7 @@ static const struct phytmac_config phytium_2p0_config = {
 			| PHYTMAC_CAPS_LSO
 			| PHYTMAC_CAPS_MSG
 			| PHYTMAC_CAPS_JUMBO,
-	.queue_num = 2,
+	.queue_max_num = 2,
 };
 
 #if defined(CONFIG_OF)
@@ -190,7 +190,7 @@ static int phytmac_plat_probe(struct platform_device *pdev)
 			phytmac_config = match->data;
 			pdata->hw_if = phytmac_config->hw_if;
 			pdata->capacities = phytmac_config->caps;
-			pdata->queues_max_num = phytmac_config->queue_num;
+			pdata->queues_max_num = phytmac_config->queue_max_num;
 		}
 	} else if (has_acpi_companion(&pdev->dev)) {
 		match_acpi = acpi_match_device(phytmac_acpi_ids, &pdev->dev);
@@ -198,7 +198,7 @@ static int phytmac_plat_probe(struct platform_device *pdev)
 			phytmac_config = (void *)match_acpi->driver_data;
 			pdata->hw_if = phytmac_config->hw_if;
 			pdata->capacities = phytmac_config->caps;
-			pdata->queues_max_num = phytmac_config->queue_num;
+			pdata->queues_max_num = phytmac_config->queue_max_num;
 		}
 	}
 
@@ -271,9 +271,14 @@ static int phytmac_plat_probe(struct platform_device *pdev)
 
 	device_set_wakeup_capable(&pdev->dev, pdata->wol & PHYTMAC_WOL_MAGIC_PACKET);
 
-	for (i = 0; i < pdata->queues_num; i++) {
-		pdata->irq_type = IRQ_TYPE_INT;
-		pdata->queue_irq[i] = platform_get_irq(pdev, i);
+	pdata->irq_type = IRQ_TYPE_INT;
+	for (i = 0; i < pdata->queues_max_num; i++) {
+		ret = platform_get_irq(pdev, i);
+		if (ret < 0) {
+			dev_err(&pdev->dev, "failed to get irq %d\n", i);
+			goto err_mem;
+		}
+		pdata->queue_irq[i] = ret;
 	}
 
 	ret = phytmac_get_phy_mode(pdev);

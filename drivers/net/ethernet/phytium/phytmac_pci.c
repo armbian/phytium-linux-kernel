@@ -24,6 +24,7 @@
 struct phytmac_data {
 	struct phytmac_hw_if	*hw_if;
 	u32			caps;
+	u16			queue_max_num;
 	u16			queue_num;
 	int			speed;
 	bool			duplex;
@@ -110,6 +111,7 @@ static int phytmac_pci_probe(struct pci_dev *pdev, const struct pci_device_id *i
 	pdata->use_ncsi = data->use_ncsi;
 	pdata->use_mii = data->use_mii;
 	pdata->phy_interface = data->interface;
+	pdata->queues_max_num = data->queue_max_num;
 	pdata->queues_num = data->queue_num;
 	pdata->capacities = data->caps;
 	pdata->hw_if = data->hw_if;
@@ -124,13 +126,14 @@ static int phytmac_pci_probe(struct pci_dev *pdev, const struct pci_device_id *i
 	}
 
 	/* irq */
-	ret = pci_alloc_irq_vectors(pdev, pdata->queues_num, pdata->queues_num, PCI_IRQ_MSI);
+	ret = pci_alloc_irq_vectors(pdev, pdata->queues_max_num, pdata->queues_max_num,
+				    PCI_IRQ_MSI);
 	if (ret < 0) {
 		pdata->irq_type = IRQ_TYPE_INTX;
 		pdata->queue_irq[0] = pdev->irq;
 	} else {
 		pdata->irq_type = IRQ_TYPE_MSI;
-		for (i = 0; i < pdata->queues_num; i++)
+		for (i = 0; i < pdata->queues_max_num; i++)
 			pdata->queue_irq[i] = pci_irq_vector(pdev, i);
 	}
 
@@ -171,7 +174,7 @@ static void phytmac_pci_remove(struct pci_dev *pdev)
 
 	phytmac_drv_remove(pdata);
 
-	for (i = 0; i < pdata->queues_num; i++)
+	for (i = 0; i < pdata->queues_max_num; i++)
 		free_irq(pci_irq_vector(pdev, i), &pdata->queues[i]);
 	pci_free_irq_vectors(pdev);
 
@@ -210,6 +213,7 @@ struct phytmac_data phytmac_sgmii = {
 			| PHYTMAC_CAPS_START
 			| PHYTMAC_CAPS_JUMBO
 			| PHYTMAC_CAPS_LSO,
+	.queue_max_num = 4,
 	.queue_num = 4,
 	.use_ncsi = false,
 	.use_mii = true,
@@ -222,6 +226,7 @@ struct phytmac_data phytmac_1000basex = {
 			| PHYTMAC_CAPS_START
 			| PHYTMAC_CAPS_JUMBO
 			| PHYTMAC_CAPS_LSO,
+	.queue_max_num = 4,
 	.queue_num = 4,
 	.use_ncsi = false,
 	.use_mii = false,
@@ -237,6 +242,7 @@ struct phytmac_data phytmac_2500basex = {
 			| PHYTMAC_CAPS_START
 			| PHYTMAC_CAPS_JUMBO
 			| PHYTMAC_CAPS_LSO,
+	.queue_max_num = 4,
 	.queue_num = 4,
 	.use_ncsi = false,
 	.use_mii = false,
@@ -252,6 +258,7 @@ struct phytmac_data phytmac_5000baser = {
 			| PHYTMAC_CAPS_START
 			| PHYTMAC_CAPS_JUMBO
 			| PHYTMAC_CAPS_LSO,
+	.queue_max_num = 4,
 	.queue_num = 4,
 	.use_ncsi = false,
 	.use_mii = false,
@@ -267,6 +274,7 @@ struct phytmac_data phytmac_usxgmii = {
 			| PHYTMAC_CAPS_START
 			| PHYTMAC_CAPS_JUMBO
 			| PHYTMAC_CAPS_LSO,
+	.queue_max_num = 4,
 	.queue_num = 4,
 	.use_ncsi = false,
 	.use_mii = false,

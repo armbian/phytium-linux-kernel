@@ -17,7 +17,7 @@
 #define PHYTMAC_PCI_DRV_NAME		"phytmac_pci"
 #define PHYTMAC_PLAT_DRV_NAME		"phytmac_platform"
 #define PHYTMAC_DRV_DESC		"PHYTIUM Ethernet Driver"
-#define PHYTMAC_DRIVER_VERSION		"1.0.56"
+#define PHYTMAC_DRIVER_VERSION		"1.0.58"
 #define PHYTMAC_DEFAULT_MSG_ENABLE	  \
 		(NETIF_MSG_DRV		| \
 		NETIF_MSG_PROBE	| \
@@ -280,6 +280,7 @@ static const struct phytmac_statistics queue_statistics[] = {
 struct phytmac_config {
 	struct	phytmac_hw_if *hw_if;
 	u32	caps;
+	u16	queue_max_num;
 	u16	queue_num;
 };
 

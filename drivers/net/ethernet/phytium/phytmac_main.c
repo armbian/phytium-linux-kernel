@@ -2642,7 +2642,7 @@ static int phytmac_init(struct phytmac *pdata)
 	 * register mapping but we don't want to test the queue index then
 	 * compute the corresponding register offset at run time.
 	 */
-	for (q = 0; q < pdata->queues_num; ++q) {
+	for (q = 0; q < pdata->queues_max_num; ++q) {
 		queue = &pdata->queues[q];
 		queue->pdata = pdata;
 		queue->index = q;
