@@ -294,6 +294,22 @@ static void phytium_chan_disable(struct phytium_gdma_chan *chan)
 	phytium_chan_write(chan, DMA_CX_CTRL, val);
 }
 
+static int phytium_chan_wait_idle(struct phytium_gdma_chan *chan)
+{
+	u32 state = 0;
+	int ret = 0;
+
+	ret = readl_poll_timeout_atomic(chan->base + DMA_CX_STATE, state,
+				       !(state & GDMA_CX_INT_STATE_BUSY),
+				       10, 100000);
+	if (ret)
+		dev_err(chan_to_dev(chan),
+			"channel %d wait idle timeout, state 0x%08x\n",
+			chan->id, state);
+
+	return ret;
+}
+
 static void phytium_chan_enable(struct phytium_gdma_chan *chan)
 {
 	u32 val = 0;
@@ -487,6 +503,7 @@ static int phytium_gdma_terminate_all(struct dma_chan *chan)
 		vchan_terminate_vdesc(&gdma_chan->desc->vdesc);
 		gdma_chan->desc = NULL;
 		phytium_chan_disable(gdma_chan);
+		phytium_chan_wait_idle(gdma_chan);
 		phytium_chan_reset(gdma_chan);
 		phytium_chan_irq_disable(gdma_chan);
 		phytium_chan_clk_disable(gdma_chan);
