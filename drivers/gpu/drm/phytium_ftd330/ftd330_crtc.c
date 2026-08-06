@@ -41,33 +41,14 @@ bool ftd330_display_get_crtc_scanoutpos(struct drm_device *dev, unsigned int crt
 	 * be positive counting up since vbl_end.
 	 */
 	if (!in_vblank_irq) {
-		/* Get optional system timestamp before query. */
-		if (stime)
-			*stime = ftd330_crtc->t_vblank;
-
-		if (!ftd330_crtc->funcs->get_crtc_scanout_position) {
-			/*
-			 * Return a vpos of zero, which will cause calling code
-			 * to just return the etime timestamp uncorrected.
-			 * At least this is no worse than the standard fallback.
-			 */
-			DRM_DEBUG("[CRTC:%d:%s] get_crtc_scanout_position() isn't implemented!\n",
-				  crtc->base.id, crtc->name);
-			*hpos = *vpos = 0;
-		} else {
-			ret = ftd330_crtc->funcs->get_crtc_scanout_position(ftd330_crtc->dev, crtc,
-									&position);
-			if (ret != 0)
-				return false;
-
-			/* Decode into vertical and horizontal scanout position. */
-			*hpos = position & 0xffff;
-			*vpos = (position >> 16) & 0xffff;
+		*hpos = *vpos = 0;
+		if (etime) {
+			if (stime) {
+					*stime = *etime = ktime_get();
+			} else {
+					*etime = ktime_get();
+			}
 		}
-
-		/* Get optional system timestamp after query. */
-		if (etime)
-			*etime = ftd330_crtc->t_vblank;
 	} else {
 		/*
 		 * Assume the irq handler got called close to first
