@@ -505,7 +505,7 @@ config PCH_DMA
 
 config PHYTIUM_DDMA
 	bool "Phytium PE220x DDMA support"
-	depends on (ARCH_PHYTIUM || COMPILE_TEST)
+	depends on ARCH_PHYTIUM
 	select DMA_ENGINE
 	select DMA_VIRTUAL_CHANNELS
 	help
@@ -513,7 +513,7 @@ config PHYTIUM_DDMA
 
 config PHYTIUM_GDMA
 	bool "Phytium GDMA support"
-	depends on (ARCH_PHYTIUM || COMPILE_TEST)
+	depends on ARCH_PHYTIUM
 	select DMA_ENGINE
 	select DMA_VIRTUAL_CHANNELS
 	help
