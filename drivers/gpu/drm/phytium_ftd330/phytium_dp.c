@@ -3228,10 +3228,13 @@ void phytium_display_power_request_on(struct drm_device *dev, int physical_displ
 #endif
 	} else {
 		mutex_lock(&priv->power_mutex);
-		if (priv->phytium_dp[physical_display_id]->is_edp) {
+		if (priv->phytium_dp[physical_display_id] && priv->phytium_dp[physical_display_id]->is_edp) {
 			priv->phytium_dp[physical_display_id]->edp_enable_status = true;
 		}
-		priv->phytium_dp[physical_display_id]->dp_power_enable_status = true;
+		if (priv->phytium_dp[physical_display_id]) {
+			priv->phytium_dp[physical_display_id]->dp_power_enable_status = true;
+		}
+
 		power_status = true;
 		if (priv->info.pipe_mask & BIT(DISPLAY_1)) {
 			phytium_dp = priv->phytium_dp[DISPLAY_1];
@@ -3323,11 +3326,13 @@ void phytium_display_power_request_off(struct drm_device *dev, int physical_disp
 			}
 		}
 	} else {
-		if (priv->phytium_dp[physical_display_id]->is_edp) {
+		if (priv->phytium_dp[physical_display_id] && priv->phytium_dp[physical_display_id]->is_edp) {
 			priv->phytium_dp[physical_display_id]->edp_enable_status = false;
 		}
 
-		priv->phytium_dp[physical_display_id]->dp_power_enable_status = false;
+		if (priv->phytium_dp[physical_display_id]) {
+			priv->phytium_dp[physical_display_id]->dp_power_enable_status = false;
+		}
 #ifdef CONFIG_PHYTIUM_POWER_OPERATION
 		if ((physical_display_id == DISPLAY_1) &&
 			!(priv->info.pipe_mask & BIT(DISPLAY_2)) &&
@@ -3357,8 +3362,9 @@ void phytium_display_power_request_off(struct drm_device *dev, int physical_disp
 				power_down = true;		
 			}
 
-			if (power_down && !priv->phytium_dp[DISPLAY_1]->dp_power_enable_status &&
-					  !priv->phytium_dp[DISPLAY_2]->dp_power_enable_status) {
+			if (power_down &&
+						!(priv->phytium_dp[DISPLAY_1] && priv->phytium_dp[DISPLAY_1]->dp_power_enable_status) &&
+					  	!(priv->phytium_dp[DISPLAY_2] &&priv->phytium_dp[DISPLAY_2]->dp_power_enable_status)) {
 				phytium_dp_hw_hpd_irq_setup(priv->phytium_dp[DISPLAY_1], false, false);
 				phytium_dp_hw_hpd_irq_setup(priv->phytium_dp[DISPLAY_2], false, false);
 				phytium_display_power_request(priv, false, DC_1);

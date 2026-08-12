@@ -556,6 +556,11 @@ static int ftd330_do_resume(struct device *dev, bool is_s3)
 	if (!is_s3)
 		phytium_gem_resume(drm);
 
+/* 
+ * edp_s3_need_poweron = true: driver power on edp
+ * edp_s3_need_poweron = false: firmware power on edp  
+ * edp_s4_need_poweron: the same as edp_s3_need_poweron.
+*/
 #ifdef CONFIG_PHYTIUM_POWER_OPERATION
 	if (is_s3) {
 		if (priv->info.edp_s3_need_poweron) {
@@ -574,7 +579,7 @@ static int ftd330_do_resume(struct device *dev, bool is_s3)
 				phytium_display_power_request(priv, true, DISPLAY_1);
 			}
 		} else {
-			if (priv->phytium_dp[DISPLAY_0]->is_edp) {
+			if ((priv->info.edp_mask & BIT(DISPLAY_0))) {
 				if (priv->power_status_save[DISPLAY_1] || priv->power_status_save[DISPLAY_2]) {
 					if (!(priv->info.edp_mask & BIT(DISPLAY_1)) && !(priv->info.edp_mask & BIT(DISPLAY_2))) {
 						phytium_display_power_request(priv, false, DISPLAY_1);
@@ -611,7 +616,7 @@ static int ftd330_do_resume(struct device *dev, bool is_s3)
 				phytium_display_power_request(priv, true, DISPLAY_1);
 			}
 		} else {
-			if (priv->phytium_dp[DISPLAY_0]->is_edp) {
+			if ((priv->info.edp_mask & BIT(DISPLAY_0))) {
 				if (priv->power_status_save[DISPLAY_1] || priv->power_status_save[DISPLAY_2]) {
 					if (!(priv->info.edp_mask & BIT(DISPLAY_1)) && !(priv->info.edp_mask & BIT(DISPLAY_2))) {
 							phytium_display_power_request(priv, false, DISPLAY_1);
