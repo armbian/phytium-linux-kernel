@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 menuconfig CAN_PHYTIUM
 	tristate "Phytium CAN support"
+	depends on ARCH_PHYTIUM
 	help
 	  Say Y here if you want support for Phytium CAN controller framework.
 	  This is common support for devices that embed the Phytium CAN IP.
