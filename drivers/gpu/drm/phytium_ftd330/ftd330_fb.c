@@ -442,7 +442,7 @@ static void _ftd330_drm_atomic_helper_wait_for_flip_done(struct drm_device *dev,
 				continue;
 			}
 		} else {
-			ret = wait_for_completion_timeout(&commit->flip_done, _FTD330_WAIT_VBLANK_TIME_OUT);
+			ret = wait_for_completion_timeout(&commit->flip_done, msecs_to_jiffies(500));
 			if (ret == 0)
 				DRM_ERROR("[CRTC:%d:%s] flip_done timed out\n", crtc->base.id, crtc->name);
 		}
