@@ -1074,7 +1074,7 @@ config SND_SOC_ES8328_SPI
 config SND_SOC_ES8336
 	tristate "Everest Semi ES8336 CODEC"
 	depends on I2C
-	select GPIO_PHYTIUM_PCI
+	select GPIOLIB
 
 config SND_SOC_ES8388
 	tristate "Everest Semi ES8388 CODEC"
