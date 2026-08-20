@@ -5,6 +5,10 @@
 
 #include "ftd330_dc_scale.h"
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#include <asm/fpsimd.h>
+#endif
+
 static uint32_t dc_scaling_get_factor(uint32_t src_size, uint32_t dst_size)
 {
 	uint32_t factor = 0;
@@ -242,7 +246,7 @@ void phytium_dc_scaling_config(struct dc_hw *hw, u8 plane_id, struct dc_hw_posit
 		kernel_info_width.kernelStates = tmp;
 		memset(kernel_info_width.kernelStates, 0, KERNELSTATES);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
-		kernel_neon_begin(NULL);
+		kernel_neon_begin(&scale->fpsimd_state);
 #else
 		kernel_neon_begin();
 #endif
@@ -253,7 +257,7 @@ void phytium_dc_scaling_config(struct dc_hw *hw, u8 plane_id, struct dc_hw_posit
 		memset(scale->coef_h, 0, sizeof(scale->coef_h));
 		memcpy(scale->coef_h, kernel_info_width.kernelStates + 1, KERNELSTATES - 4);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
-		kernel_neon_end(NULL);
+		kernel_neon_end(&scale->fpsimd_state);
 #else
 		kernel_neon_end();
 #endif
@@ -261,7 +265,7 @@ void phytium_dc_scaling_config(struct dc_hw *hw, u8 plane_id, struct dc_hw_posit
 		kernel_info_width.kernelStates = tmp;
 		memset(kernel_info_width.kernelStates, 0, KERNELSTATES);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
-		kernel_neon_begin(NULL);
+		kernel_neon_begin(&scale->fpsimd_state);
 #else
 		kernel_neon_begin();
 #endif
@@ -271,7 +275,7 @@ void phytium_dc_scaling_config(struct dc_hw *hw, u8 plane_id, struct dc_hw_posit
 		memset(scale->coef_v, 0, sizeof(scale->coef_v));
 		memcpy(scale->coef_v, kernel_info_width.kernelStates + 1, KERNELSTATES - 4);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
-		kernel_neon_end(NULL);
+		kernel_neon_end(&scale->fpsimd_state);
 #else
 		kernel_neon_end();
 #endif

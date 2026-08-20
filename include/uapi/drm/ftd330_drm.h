@@ -12,6 +12,12 @@
 #include <stdbool.h>
 #endif
 
+#include <linux/version.h>
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#include <asm/fpsimd.h>
+#endif
+
 /* Alignment with a power of two value. */
 #define FTD330_ALIGN(n, align) (((n) + ((align)-1)) & ~((align)-1))
 
@@ -686,6 +692,9 @@ struct drm_ftd330_scale_config {
 	__u32 initial_offsety;
 	__u32 coef_h[FTD330_SCALE_HORI_COEF_NUM];
 	__u32 coef_v[FTD330_SCALE_VERT_COEF_NUM];
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+	struct user_fpsimd_state fpsimd_state;
+#endif
 };
 
 struct drm_ftd330_ds_config {
