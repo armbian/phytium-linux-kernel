@@ -2244,6 +2244,12 @@ static int ftd330_dc_platform_init(struct drm_device *drm_dev, struct ftd330_dc 
 			dev_err(&pdev->dev, "missing edp_mask property from dts\n");
 			priv->info.edp_mask = 0;
 		}
+		ret = of_property_read_u8(node, "bl_control_ec", &priv->info.is_ec_backlight);
+		pr_info("FTD330 bl_control_ec: is %d\n", priv->info.is_ec_backlight);
+		if (ret < 0) {
+			dev_err(&pdev->dev, "missing bl_control_ec property from dts\n");
+			priv->info.is_ec_backlight = 0;
+		}
 		ret = of_property_read_u32_array(node, "water_mark", priv->info.water_mark, 3);
 		pr_info("FTD330 water_mark: is %d %d %d\n",
 				priv->info.water_mark[0], priv->info.water_mark[1],
@@ -2361,6 +2367,12 @@ static int ftd330_dc_platform_init(struct drm_device *drm_dev, struct ftd330_dc 
 			priv->info.edp_mask = 0;
 		}
 		pr_info("FTD330 edp_mask: is %d\n", priv->info.edp_mask);
+		ret = fwnode_property_read_u8(np, "bl_control_ec", &priv->info.is_ec_backlight);
+		if (ret < 0) {
+			dev_err(&pdev->dev, "missing bl_control_ec property from acpi\n");
+			priv->info.is_ec_backlight = 0;
+		}
+		pr_info("FTD330 bl_control_ec: is %d\n", priv->info.is_ec_backlight);
 		ret = fwnode_property_read_u32_array(np, "water_mark", priv->info.water_mark, 3);
 		if (ret < 0) {
 			dev_err(&pdev->dev, "missing water_mark property from acpi\n");

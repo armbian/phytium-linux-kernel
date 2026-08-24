@@ -144,6 +144,7 @@ struct phytium_device_info {
 	unsigned int water_mark[DISPLAY_NUM];
 	unsigned int qos[DISPLAY_NUM];
 	unsigned char overlay_enable;
+	unsigned char is_ec_backlight;
 #ifdef CONFIG_PHYTIUM_LANE_TRAIN
 	unsigned int phy_mode[3];
 #endif

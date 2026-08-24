@@ -13,6 +13,10 @@
 #define PHYTIUM_MAX_8BIT_BL_LEVEL		0xFF
 #define PHYTIUM_MAX_16BIT_BL_LEVEL		0xFFFF
 
+#define PHYTIUM_EC_BL_SET_REG			0x0E
+#define PHYTIUM_EC_BL_GET_REG			0x0F
+#define PHYTIUM_EC_BL_MAX				100
+
 struct phytium_edp_backlight_info {
 	u8 pwmgen_bit_count;
 	u8 pwm_freq_pre_divider;

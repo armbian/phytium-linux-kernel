@@ -77,6 +77,10 @@
 
 #define INTEL_EDP_BRIGHTNESS_OPTIMIZATION_1                            0x359
 
+static uint32_t phytium_scale(uint32_t source_val,
+		      uint32_t source_min, uint32_t source_max,
+		      uint32_t target_min, uint32_t target_max);
+
 /* Upper limits from eDP 1.3 spec */
 struct edp_drv_panel_timing edp_drv_panel_time = {
 	.drv_panel_power_up_delay = 210,	/* t1_t3 */
@@ -618,6 +622,57 @@ static void phytium_dp_hw_setup_backlight(struct phytium_panel *panel)
 	}
 }
 
+
+static void phytium_dp_ec_enable_backlight(struct phytium_panel *panel)
+{
+	u8 level = 0;
+
+	if (ec_read(PHYTIUM_EC_BL_GET_REG, &level) < 0)
+		level = 100;
+
+	level = clamp_val(level, 0, PHYTIUM_EC_BL_MAX);
+	ec_write(PHYTIUM_EC_BL_SET_REG, level);
+}
+
+static void phytium_dp_ec_disable_backlight(struct phytium_panel *panel)
+{
+	ec_write(PHYTIUM_EC_BL_SET_REG, 0);
+}
+
+static int phytium_dp_ec_set_backlight(struct phytium_panel *panel, uint32_t level)
+{
+	u8 ec_level = clamp_val(level, 0, PHYTIUM_EC_BL_MAX);
+
+	if (ec_write(PHYTIUM_EC_BL_SET_REG, ec_level) < 0)
+		return -EIO;
+
+	return 0;
+}
+
+static uint32_t phytium_dp_ec_get_backlight(struct phytium_panel *panel)
+{
+	u8 level = 0;
+	if (ec_read(PHYTIUM_EC_BL_GET_REG, &level) < 0)
+		return -EIO;
+
+	level = clamp_val(level, 0, PHYTIUM_EC_BL_MAX);
+	return level;
+}
+
+static void phytium_dp_ec_setup_backlight(struct phytium_panel *panel)
+{
+	struct phytium_dp_device *phytium_dp = panel_to_dp_device(panel);
+	struct drm_device *dev = phytium_dp->dev;
+	struct ftd330_drm_private *priv = dev->dev_private;
+
+	FTD330_LOG_TRACE;
+	panel->max = priv->info.backlight_max = 99;
+	panel->min = priv->info.backlight_min = 1;
+
+	panel->level = phytium_dp_ec_get_backlight(panel);
+	return;
+}
+
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
 static bool
 phytium_dp_aux_supports_hdr_backlight(struct phytium_dp_device *phytium_dp)
@@ -878,6 +933,17 @@ phytium_dp_aux_hdr_setup_backlight(struct phytium_panel *panel)
 void phytium_dp_panel_init_backlight_funcs(struct phytium_dp_device *phytium_dp)
 {
 	struct phytium_edp_backlight_info *phytium_bl_info = &phytium_dp->panel.phytium_bl_info;
+	struct drm_device *dev =  phytium_dp->dev;
+	struct ftd330_drm_private *priv = dev->dev_private;
+
+	if (priv->info.is_ec_backlight) {
+		phytium_dp->panel.setup_backlight = phytium_dp_ec_setup_backlight;
+		phytium_dp->panel.set_backlight = phytium_dp_ec_set_backlight;
+		phytium_dp->panel.get_backlight = phytium_dp_ec_get_backlight;
+		phytium_dp->panel.enable_backlight = phytium_dp_ec_enable_backlight;
+		phytium_dp->panel.disable_backlight = phytium_dp_ec_disable_backlight;
+		return;
+	}
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18))
 	if (phytium_dp_aux_supports_hdr_backlight(phytium_dp)) {
