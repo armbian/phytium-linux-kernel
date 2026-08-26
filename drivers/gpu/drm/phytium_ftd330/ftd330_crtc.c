@@ -31,6 +31,8 @@ bool ftd330_display_get_crtc_scanoutpos(struct drm_device *dev, unsigned int crt
 {
 	struct drm_crtc *crtc = drm_crtc_from_index(dev, crtc_id);
 	struct ftd330_crtc *ftd330_crtc = to_ftd330_crtc(crtc);
+	u32 position;
+	bool ret = false;
 
 	/*
 	 * While in vblank, position will be negative counting up
