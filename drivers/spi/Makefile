@@ -107,6 +107,7 @@ obj-$(CONFIG_SPI_PHYTIUM_PCI)		+= spi-phytium-pci.o
 obj-$(CONFIG_SPI_PHYTIUM_V2)		+= spi-phytium-common.o spi-phytium-v2.o
 obj-$(CONFIG_SPI_PHYTIUM_PLAT_V2)	+= spi-phytium-plat-v2.o
 obj-$(CONFIG_SPI_PHYTIUM_QSPI)		+= spi-phytium-qspi.o
+obj-$(CONFIG_SPI_PHYTIUM_QSPI_V2)	+= spi-phytium-qspi-v2.o
 obj-$(CONFIG_SPI_PHYTIUM)               += spi-phytium-dma.o
 obj-$(CONFIG_SPI_PIC32)			+= spi-pic32.o
 obj-$(CONFIG_SPI_PIC32_SQI)		+= spi-pic32-sqi.o

@@ -813,6 +813,19 @@ config SPI_PHYTIUM_QSPI
 
 	  If unsure, say N.
 
+config SPI_PHYTIUM_QSPI_V2
+	tristate "Phytium Quad SPI_V2 controller"
+	depends on ARCH_PHYTIUM
+	depends on OF
+	depends on SPI_MEM
+	help
+	  This enables support for Phytium Quad SPI_V2 flash controller.
+
+	  This driver does not support generic SPI_V2. The implementation only
+	  supports spi-mem interface.
+
+	  If unsure, say N.
+
 config SPI_PHYTIUM_V2
 	tristate "spi phytium v2"
 	depends on ARCH_PHYTIUM
