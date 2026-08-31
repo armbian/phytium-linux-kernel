@@ -666,7 +666,7 @@ static int phytium_qspi_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct spi_controller *ctrl;
-	struct resource *res;
+	struct resource *res = NULL;
 	struct phytium_qspi *qspi;
 	int i, ret;
 	struct spi_mem *mem;
@@ -700,6 +700,11 @@ static int phytium_qspi_probe(struct platform_device *pdev)
 		fwnode_property_read_string_array(dev->fwnode,
 						"reg-names", reg_name_array, 2);
 		res->name = reg_name_array[0];
+	}
+	if (res == NULL) {
+		dev_err(dev, "Failed to get mem io resource.\n");
+		ret = -EINVAL;
+		goto probe_master_put;
 	}
 	qspi->io_base = devm_ioremap_resource(dev, res);
 	if (IS_ERR(qspi->io_base)) {
