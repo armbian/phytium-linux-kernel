@@ -10,6 +10,7 @@
 #include "phytium_display_drv.h"
 #include "phytium_dp.h"
 #include "phytium_reg.h"
+#include "phytium_ioctl.h"
 
 const char *const mem_state[PHYTIUM_MEM_STATE_TYPE_COUNT] = {
 	"Memory_Vram_Total",
@@ -295,11 +296,117 @@ static int phytium_dpcd_open(struct inode *inode, struct file *file)
 	return single_open(file, phytium_dpcd_show, inode->i_private);
 }
 
+/* data.w_data is a 32-bit int and a single AUX write carries at most 4 bytes,
+ * so cap the write length here; otherwise a large userspace-supplied size would
+ * make drm_dp_dpcd_write() read past the end of the on-stack data.w_data.
+ */
+#define DP_DPCD_WRITE_MAX 4
+/* Cap a single DPCD dump so an unbounded userspace size cannot spin the read
+ * loop in kernel context; matches the userspace test tool's MAX_TRANSFER.
+ */
+#define DP_DPCD_READ_MAX 4096
+
+long phytium_dpcd_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
+{
+	struct seq_file *m = filep->private_data;
+	struct drm_connector *connector = m->private;
+	struct phytium_dp_device *phytium_dp = connector_to_dp_device(connector);
+	struct dp_ioctl_data data = {};
+	char kbuf[16];
+	size_t copied = 0;
+	size_t read_size;
+	long ret = -EINVAL;
+	void __user *argp = (void __user *)arg;
+
+	if (_IOC_TYPE(cmd) != DEV_FIFO_TYPE) {
+		DRM_ERROR("cmd %u, bad magic 0x%x/0x%x.\n", cmd, _IOC_TYPE(cmd), DEV_FIFO_TYPE);
+		ret = -ENOTTY;
+		goto out;
+	}
+
+	if ((_IOC_DIR(cmd) & (_IOC_READ | _IOC_WRITE)) &&
+	    !access_ok(argp, _IOC_SIZE(cmd))) {
+		DRM_ERROR("bad access\n");
+		ret = -EFAULT;
+		goto out;
+	}
+
+	if (connector->status != connector_status_connected) {
+		ret = -ENODEV;
+		goto out;
+	}
+
+	if (copy_from_user(&data, argp, sizeof(data))) {
+		ret = -EFAULT;
+		goto out;
+	}
+
+	switch (cmd) {
+	case DP_READ_DPCD:
+		copied = 0;
+
+		if (data.size == 0 || data.size > DP_DPCD_READ_MAX) {
+			ret = -EINVAL;
+			goto out;
+		}
+
+		while (copied < data.size) {
+			read_size = min(data.size - copied, sizeof(kbuf));
+
+			ret = drm_dp_dpcd_read(&phytium_dp->aux, data.address,
+						kbuf, read_size);
+			if (ret <= 0) {
+				DRM_ERROR("dpcd read (%zu bytes at 0x%04lx) failed (%ld)\n",
+					   read_size, data.address, ret);
+				goto out;
+			}
+
+			if (copy_to_user(data.r_buffer + copied, kbuf, read_size)) {
+				ret = -EFAULT;
+				goto out;
+			}
+
+			copied += read_size;
+			data.address += read_size;
+		}
+
+		/* The read advances data.address; copy the struct back so a
+		 * caller can continue a sequential read at the new offset.
+		 */
+		if (copy_to_user(argp, &data, sizeof(data))) {
+			ret = -EFAULT;
+			goto out;
+		}
+
+		ret = copied;
+		break;
+
+	case DP_WRITE_DPCD:
+		if (data.size == 0 || data.size > DP_DPCD_WRITE_MAX) {
+			ret = -EINVAL;
+			goto out;
+		}
+
+		ret = drm_dp_dpcd_write(&phytium_dp->aux, data.address,
+					&data.w_data, data.size);
+		if (ret < 0)
+			DRM_ERROR("write dpcd 0x%04lx fail: ret:%ld\n", data.address, ret);
+		break;
+
+	default:
+		goto out;
+	}
+
+out:
+	return ret;
+}
+
 static const struct file_operations phytium_dpcd_fops = {
 	.owner = THIS_MODULE,
 	.open = phytium_dpcd_open,
 	.read = seq_read,
 	.llseek = seq_lseek,
+	.unlocked_ioctl = phytium_dpcd_ioctl,
 	.release = single_release,
 };
 
