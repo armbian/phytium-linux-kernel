@@ -186,11 +186,11 @@ static int spi_phyt_transfer_one(struct spi_master *master,
 
 		if ((*(u8 *)fts->tx == SPINOR_OP_CHIP_ERASE) && (fts->spi_write_flag == 1) &&
 				fts->flash_read == 0 && fts->flash_erase == 0) {
+			fts->flash_erase = 2;
 			ret = spi_phytium_flash_erase(fts, spi->chip_select,
 					transfer->bits_per_word,
 					spi->mode, chip->tmode, 3, SPINOR_OP_CHIP_ERASE);
 			fts->spi_write_flag = 0;
-			fts->flash_erase = 2;
 		}
 
 		if ((*(u8 *)fts->tx == SPINOR_OP_READ || *(u8 *)fts->tx == SPINOR_OP_READ_FAST ||
