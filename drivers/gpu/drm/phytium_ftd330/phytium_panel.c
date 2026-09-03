@@ -625,37 +625,44 @@ static void phytium_dp_hw_setup_backlight(struct phytium_panel *panel)
 
 static void phytium_dp_ec_enable_backlight(struct phytium_panel *panel)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18)
 	u8 level = 0;
-
 	if (ec_read(PHYTIUM_EC_BL_GET_REG, &level) < 0)
 		level = 100;
 
 	level = clamp_val(level, 0, PHYTIUM_EC_BL_MAX);
 	ec_write(PHYTIUM_EC_BL_SET_REG, level);
+#endif
+	return;
 }
 
 static void phytium_dp_ec_disable_backlight(struct phytium_panel *panel)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18)
 	ec_write(PHYTIUM_EC_BL_SET_REG, 0);
+#endif
 }
 
 static int phytium_dp_ec_set_backlight(struct phytium_panel *panel, uint32_t level)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18)
 	u8 ec_level = clamp_val(level, 0, PHYTIUM_EC_BL_MAX);
 
 	if (ec_write(PHYTIUM_EC_BL_SET_REG, ec_level) < 0)
 		return -EIO;
-
+#endif
 	return 0;
 }
 
 static uint32_t phytium_dp_ec_get_backlight(struct phytium_panel *panel)
 {
 	u8 level = 0;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 18)
 	if (ec_read(PHYTIUM_EC_BL_GET_REG, &level) < 0)
 		return -EIO;
 
 	level = clamp_val(level, 0, PHYTIUM_EC_BL_MAX);
+#endif
 	return level;
 }
 
