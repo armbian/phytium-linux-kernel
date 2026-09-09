@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/spi/phytium,qspi-nor-v2.yaml#
+$schema: http://devicetree.org/schemas/meta-schemas/core.yaml#
+
+title: Phytium Quad Serial Peripheral Interface (QSPI V2) bindings
+
+maintainers:
+  - Chen Baozi <chenbaozi@phytium.com.cn>
+
+allOf:
+  - $ref: "spi-controller.yaml#"
+
+properties:
+  compatible:
+    const: phytium,qspi-v2-nor
+
+  reg:
+    items:
+      - description: registers
+      - description: memory mapping region
+
+  clocks:
+    maxItems: 1
+
+  num-cs:
+    maxItems: 0x4
+
+  no-direct-mapping:
+    $ref: /schemas/types.yaml#/definitions/flag
+    description:
+      Indicates if we can use direct mapping to access the flash
+
+required:
+  - compatible
+  - reg
+  - num-cs
+  - clocks
+
+unevaluateProperties: false
+
+examples:
+  - |
+    qspi: qspi@24a29800 {
+      compatible = "phytium,qspi-v2-nor";
+      reg = <0x0 0x24a29800 0x0     0x1000>,
+            <0x0 0x24a09800 0x0     0x1000>;
+      interrupts = <0x00000000 0x00000009 0x00000004>;
+      clocks = <&sysclk_600mhz>;
+      num-cs = <0x4>;
+
+      #address-cells = <1>;
+      #size-cells = <0>;
+
+      flash@0 {
+        compatible = "jedec,spi-nor";
+        reg = <0>;
+        spi-rx-bus-width = <4>;
+        spi-max-frequency = <600000000>;
+      };
+
+    };
