@@ -59,6 +59,10 @@
 #include "xhci.h"
 #include "xhci-trace.h"
 
+#define INSPUR_MOUSE_VID 0x30fa
+#define INSPUR_MOUSE_PID0 0x0300
+#define INSPUR_MOUSE_PID1 0x0301
+
 static int queue_command(struct xhci_hcd *xhci, struct xhci_command *cmd,
 			 u32 field1, u32 field2,
 			 u32 field3, u32 field4, bool command_must_succeed);
@@ -2327,6 +2331,14 @@ static int finish_td(struct xhci_hcd *xhci, struct xhci_virt_ep *ep,
 						 td->start_seg, td->first_trb));
 				return 0;
 			}
+			if((le16_to_cpu(ep->vdev->udev->descriptor.idVendor) == INSPUR_MOUSE_VID) &&
+				((le16_to_cpu(ep->vdev->udev->descriptor.idProduct) == INSPUR_MOUSE_PID0) ||
+				(le16_to_cpu(ep->vdev->udev->descriptor.idProduct) == INSPUR_MOUSE_PID1))) {
+				xhci_handle_halted_endpoint(xhci, ep, td, EP_HARD_RESET);
+				udelay(200);
+				return 0;
+			}
+
 			/* endpoint not halted, don't reset it */
 			break;
 		}
