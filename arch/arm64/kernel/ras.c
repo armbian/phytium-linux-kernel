@@ -124,7 +124,7 @@ void ghes_arm_process_error(struct ghes *ghes,
 	err_info = (struct cper_arm_err_info *)(err + 1);
 	for (i = 0; i < err->err_info_num; i++, err_info++) {
 		if ((err_info->validation_bits & CPER_ARM_INFO_VALID_PHYSICAL_ADDR) &&
-		    (err_info->type == CPER_ARM_CACHE_ERROR))
+		    (err_info->type & CPER_ARM_CACHE_ERROR))
 			info_saved |= sea_save_info(err_info->physical_fault_addr);
 	}
 
