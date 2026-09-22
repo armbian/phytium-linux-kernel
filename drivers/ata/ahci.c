@@ -64,6 +64,7 @@ enum board_ids {
 	board_ahci_mcp77,
 	board_ahci_mcp89,
 	board_ahci_mv,
+	board_ahci_phytium,
 	board_ahci_sb600,
 	board_ahci_sb700,	/* for SB700 and SB800 */
 	board_ahci_vt8251,
@@ -89,6 +90,8 @@ static int ahci_vt8251_hardreset(struct ata_link *link, unsigned int *class,
 				 unsigned long deadline);
 static int ahci_avn_hardreset(struct ata_link *link, unsigned int *class,
 			      unsigned long deadline);
+static int ahci_phytium_hardreset(struct ata_link *link, unsigned int *class,
+				  unsigned long deadline);
 static void ahci_mcp89_apple_enable(struct pci_dev *pdev);
 static bool is_mcp89_apple(struct pci_dev *pdev);
 static int ahci_p5wdh_hardreset(struct ata_link *link, unsigned int *class,
@@ -119,6 +122,11 @@ static struct ata_port_operations ahci_p5wdh_ops = {
 static struct ata_port_operations ahci_avn_ops = {
 	.inherits		= &ahci_ops,
 	.hardreset		= ahci_avn_hardreset,
+};
+
+static struct ata_port_operations ahci_phytium_ops = {
+	.inherits		= &ahci_ops,
+	.hardreset		= ahci_phytium_hardreset,
 };
 
 static const struct ata_port_info ahci_port_info[] = {
@@ -220,6 +228,12 @@ static const struct ata_port_info ahci_port_info[] = {
 		.pio_mask	= ATA_PIO4,
 		.udma_mask	= ATA_UDMA6,
 		.port_ops	= &ahci_ops,
+	},
+	[board_ahci_phytium] = {
+		.flags		= AHCI_FLAG_COMMON,
+		.pio_mask	= ATA_PIO4,
+		.udma_mask	= ATA_UDMA6,
+		.port_ops	= &ahci_phytium_ops,
 	},
 	[board_ahci_mv] = {
 		AHCI_HFLAGS	(AHCI_HFLAG_NO_NCQ | AHCI_HFLAG_NO_MSI |
@@ -633,6 +647,9 @@ static const struct pci_device_id ahci_pci_tbl[] = {
 	/* Loongson */
 	{ PCI_VDEVICE(LOONGSON, 0x7a08), board_ahci },
 
+	/* Phytium PCIe-SATA AHCI */
+	{ PCI_VDEVICE(PHYTIUM, 0xd001), board_ahci_phytium },
+
 	/* Generic, PCI class code for AHCI */
 	{ PCI_ANY_ID, PCI_ANY_ID, PCI_ANY_ID, PCI_ANY_ID,
 	  PCI_CLASS_STORAGE_SATA_AHCI, 0xffffff, board_ahci },
@@ -959,6 +976,65 @@ static int ahci_avn_hardreset(struct ata_link *link, unsigned int *class,
 	return rc;
 }
 
+/*
+ * The Phytium 1db7:d001 HBA can fail device detection when COMRESET is
+ * issued directly. Set DET=4 and wait 10 ms for the PHY to enter the offline
+ * state before issuing COMRESET.
+ */
+static int ahci_phytium_hardreset(struct ata_link *link, unsigned int *class,
+				  unsigned long deadline)
+{
+	const unsigned int *timing = sata_ehc_deb_timing(&link->eh_context);
+	struct ata_port *ap = link->ap;
+	struct ahci_port_priv *pp = ap->private_data;
+	struct ahci_host_priv *hpriv = ap->host->private_data;
+	void __iomem *port_mmio = ahci_port_base(ap);
+	u8 *d2h_fis = pp->rx_fis + RX_FIS_D2H_REG;
+	struct ata_taskfile tf;
+	bool online;
+	u32 scontrol, sstatus, tmp;
+	int rc;
+
+	hpriv->stop_engine(ap);
+
+	if (!sata_scr_read(link, SCR_CONTROL, &scontrol)) {
+		scontrol = (scontrol & ~0xf) | 0x4;
+		if (!sata_scr_write_flush(link, SCR_CONTROL, scontrol)) {
+			sstatus = readl(port_mmio + PORT_SCR_STAT);
+			if ((sstatus & 0xf) == 0x4) {
+				ata_link_info(link, "PHY in offline mode.\n");
+				usleep_range(10000, 12000);
+			} else {
+				ata_link_warn(link,
+					      "PHY did not enter offline state (SStatus=0x%x)\n",
+					      sstatus);
+			}
+		}
+	}
+
+	/* Clear D2H reception area to properly wait for D2H FIS. */
+	ata_tf_init(link->device, &tf);
+	tf.status = ATA_BUSY;
+	ata_tf_to_fis(&tf, 0, 0, d2h_fis);
+
+	/* Clear SError, the port IRQ status and the host IRQ status. */
+	tmp = readl(port_mmio + PORT_SCR_ERR);
+	writel(tmp, port_mmio + PORT_SCR_ERR);
+	tmp = readl(port_mmio + PORT_IRQ_STAT);
+	if (tmp)
+		writel(tmp, port_mmio + PORT_IRQ_STAT);
+	writel(1 << ap->port_no, hpriv->mmio + HOST_IRQ_STAT);
+
+	rc = sata_link_hardreset(link, timing, deadline, &online,
+				 ahci_check_ready);
+
+	hpriv->start_engine(ap);
+
+	if (online)
+		*class = ahci_dev_classify(ap);
+
+	return rc;
+}
 
 #ifdef CONFIG_PM
 static void ahci_pci_disable_interrupts(struct ata_host *host)

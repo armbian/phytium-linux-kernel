@@ -969,6 +969,60 @@ static int ahci_deinit_port(struct ata_port *ap, const char **emsg)
 	return 0;
 }
 
+static void ahci_phytium_prepare_host_reset(struct ata_host *host)
+{
+	struct ahci_host_priv *hpriv = host->private_data;
+	struct pci_dev *pdev;
+	bool phy_disabled = false;
+	unsigned int i;
+
+	if (!dev_is_pci(host->dev))
+		return;
+
+	pdev = to_pci_dev(host->dev);
+	if (pdev->vendor != PCI_VENDOR_ID_PHYTIUM || pdev->device != 0xd001)
+		return;
+
+	for (i = 0; i < host->n_ports; i++) {
+		struct ata_port *ap = host->ports[i];
+		void __iomem *port_mmio;
+		const char *emsg;
+		u32 scontrol, sstatus;
+		int rc;
+
+		if (!(hpriv->port_map & BIT(i)))
+			continue;
+
+		/* Clear ST and wait for CR, then clear FRE and wait for FR. */
+		rc = ahci_deinit_port(ap, &emsg);
+		if (rc) {
+			ata_port_warn(ap, "%s before global reset (%d)\n", emsg, rc);
+			continue;
+		}
+
+		/* Disable the PHY. */
+		port_mmio = ahci_port_base(ap);
+		scontrol = readl(port_mmio + PORT_SCR_CTL);
+		scontrol = (scontrol & ~0xf) | 0x4;
+		writel(scontrol, port_mmio + PORT_SCR_CTL);
+		readl(port_mmio + PORT_SCR_CTL); /* flush */
+
+		/* Check SStatus after disabling the PHY. */
+		sstatus = readl(port_mmio + PORT_SCR_STAT);
+		if ((sstatus & 0xf) != 0x4) {
+			ata_port_warn(ap, "PHY did not enter offline state (SStatus=0x%x)\n",
+				      sstatus);
+			continue;
+		}
+		phy_disabled = true;
+	}
+
+	if (phy_disabled) {
+		dev_info(host->dev, "PHY entered offline state\n");
+		usleep_range(10000, 12000);
+	}
+}
+
 int ahci_reset_controller(struct ata_host *host)
 {
 	struct ahci_host_priv *hpriv = host->private_data;
@@ -986,6 +1040,8 @@ int ahci_reset_controller(struct ata_host *host)
 		dev_info(host->dev, "Skipping global host reset\n");
 		return 0;
 	}
+
+	ahci_phytium_prepare_host_reset(host);
 
 	tmp = readl(mmio + HOST_CTL);
 	if (!(tmp & HOST_RESET)) {
