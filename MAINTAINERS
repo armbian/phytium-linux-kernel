@@ -17437,7 +17437,7 @@ F:	arch/arm64/kernel/paravirt-spinlocks.c
 F:	Documentation/arch/arm64/cpu-hotplug.rst
 F:	Documentation/devicetree/bindings/dma/phytium,ddma.yaml
 F:	Documentation/devicetree/bindings/dma/phytium,gdma.yaml
-F:	Documentation/devicetree/bindings/edac/phytium-pe220x-edac.txt
+F:	Documentation/devicetree/bindings/edac/phytium,edac.yaml
 F:	Documentation/devicetree/bindings/gpio/phytium,gpio.yaml
 F:	Documentation/devicetree/bindings/gpio/phytium,sgpio.yaml
 F:	Documentation/devicetree/bindings/gpu/phytium,dc.yaml
