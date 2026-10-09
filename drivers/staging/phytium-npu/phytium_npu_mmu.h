@@ -102,6 +102,7 @@ struct npu_mctx_map {
 	int dma_buf_fd;
 	u32 map_type;
 	u64 virt_addr;			//map mmu virtual address from user
+	int buffer_status;		/* buffer is ready for inference */
 };
 
 struct npu_mmu_ctx {

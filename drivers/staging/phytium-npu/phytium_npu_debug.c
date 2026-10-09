@@ -12,7 +12,6 @@
 #include <linux/math64.h>
 #include "phytium_npu.h"
 #include "phytium_npu_mmu.h"
-#include "linux/phytium_npu_dma_buf_heap.h"
 #include "phytium_npu_pd2408_reg.h"
 
 #define DEBUG_BAND_COUNT_RESET	0x3fffffff
@@ -100,7 +99,6 @@ int phytiun_npu_check_debug_fs_cfg(struct phytium_npu_session *sess)
 {
 	struct phytium_npu_debugfs *dbgfs = &sess->dbgfs;
 	struct npu_mctx_map *ncmap;
-	struct npu_unified_heap_buffer *buffer;
 
 	if (dbgfs->debug_mode <= DEBUG_MODE_REGISTER)
 		return 0;
@@ -111,12 +109,11 @@ int phytiun_npu_check_debug_fs_cfg(struct phytium_npu_session *sess)
 				pr_err("Not find debug fd %d from debug command!", dbgfs->debug_fd);
 				return -EFAULT;
 			}
-			buffer = ncmap->dma_buf->priv;
-			if (buffer) {
-				dbgfs->debug_size = buffer->req_len;
+			if (ncmap->dma_buf) {
+				dbgfs->debug_size = ncmap->dma_buf->size;
 				dbgfs->debug_addr = ncmap->virt_addr;
 			} else {
-				pr_err("not find buffer structure");
+				pr_err("not find dma_buf structure");
 			}
 			pr_debug("Get debug file info debug_size:%d, debug_addr:%llx ",
 				 dbgfs->debug_size, dbgfs->debug_addr);
@@ -324,7 +321,6 @@ phytium_npu_debug_perf_read(struct file *file, char __user *buf, size_t len, lof
 	struct phytium_npu_session  *sess = (struct phytium_npu_session *)file->private_data;
 	struct phytium_npu_debugfs *dbg = &sess->dbgfs;
 	struct dma_buf *pbuf;
-	struct npu_unified_heap_buffer *buffer;
 
 	if (dbg->debug_mode != DEBUG_MODE_MEMORY_FILE)
 		return 0;
@@ -340,11 +336,10 @@ phytium_npu_debug_perf_read(struct file *file, char __user *buf, size_t len, lof
 	} else {
 		return 0;
 	}
-	buffer = pbuf->priv;
 	pr_debug("dbg->debug_map.vaddr:%#llx %lld, ppos:%lld, readlen:%ld",
-		 (u64)dbg->debug_map.vaddr, (u64)buffer->req_len, *ppos, len);
+		 (u64)dbg->debug_map.vaddr, (u64)pbuf->size, *ppos, len);
 	pr_debug("%s, fd:%d,count:%ld", __func__, dbg->debug_fd, file_count(pbuf->file));
-	return simple_read_from_buffer(buf, len, ppos, dbg->debug_map.vaddr, buffer->req_len);
+	return simple_read_from_buffer(buf, len, ppos, dbg->debug_map.vaddr, pbuf->size);
 }
 
 static int phytium_npu_debug_perf_release(struct inode *inode, struct file *file)
@@ -377,7 +372,6 @@ phytium_npu_debug_perf_crc_read(struct file *file, char __user *buf, size_t len,
 	struct phytium_npu_session  *sess = (struct phytium_npu_session *)file->private_data;
 	struct phytium_npu_debugfs *dbg = &sess->dbgfs;
 	struct dma_buf *pbuf;
-	struct npu_unified_heap_buffer *buffer;
 
 	if (dbg->debug_mode != DEBUG_MODE_MEMORY_FILE)
 		return 0;
@@ -396,11 +390,10 @@ phytium_npu_debug_perf_crc_read(struct file *file, char __user *buf, size_t len,
 	} else {
 		return 0;
 	}
-	buffer = pbuf->priv;
 	pr_debug("%s dbg->debug_map.vaddr:%#llx %ld, ppos:%lld, readlen:%ld", __func__,
-		 (u64)dbg->debug_crc_map.vaddr, buffer->req_len, (u64)*ppos, len);
+		 (u64)dbg->debug_crc_map.vaddr, pbuf->size, (u64)*ppos, len);
 	pr_debug("%s, fd:%d,count:%ld", __func__, dbg->debug_crc_fd, file_count(pbuf->file));
-	return simple_read_from_buffer(buf, len, ppos, dbg->debug_crc_map.vaddr, buffer->req_len);
+	return simple_read_from_buffer(buf, len, ppos, dbg->debug_crc_map.vaddr, pbuf->size);
 }
 
 static int phytium_npu_debug_perf_crc_release(struct inode *inode, struct file *file)

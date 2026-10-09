@@ -15,7 +15,6 @@
 #include <linux/dma-mapping.h>
 #include <linux/dma-heap.h>
 #include <linux/kernel.h>
-#include "linux/phytium_npu_dma_buf_heap.h"
 #include "phytium_npu.h"
 #include "phytium_npu_mmu.h"
 #include "phytium_npu_uapi.h"

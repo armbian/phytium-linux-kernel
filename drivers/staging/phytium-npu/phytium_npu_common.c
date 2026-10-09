@@ -5,7 +5,6 @@
  */
 #include "phytium_npu.h"
 #include "phytium_npu_mmu.h"
-#include "linux/phytium_npu_dma_buf_heap.h"
 #include "linux/dma-fence.h"
 #include "linux/dma-buf.h"
 #include <linux/spinlock.h>
@@ -480,19 +479,13 @@ void phytium_npu_repeat_stream(struct phytium_npu_session *sess, int stream_id, 
 			 is_repeat ? "TRUE" : "FALSE");
 }
 
-static inline void
-phytium_npu_set_dma_buf_status(struct npu_unified_heap_buffer *buffer, int status)
-{
-	buffer->buffer_status = status;
-}
-
 void phytium_npu_set_stream_buf_status_with_fd(struct phytium_npu_session *sess, int fd, int status)
 {
 	struct npu_mctx_map *nmmap;
 
 	nmmap = phytium_npu_find_mmu_ctx_map(sess, fd);
 	if (nmmap) {
-		phytium_npu_set_dma_buf_status(nmmap->dma_buf->priv, status);
+		nmmap->buffer_status = status;
 		pr_debug("Set dma buffer %d status %d", fd, status);
 	}
 }
@@ -507,7 +500,7 @@ static void phytium_npu_update_stream_buf_status(struct phytium_npu_stream *nstr
 	for (i = estream->in; i < estream->all; i++) {
 		nmmap = phytium_npu_find_mmu_ctx_map(nstream->session, estream->fd[i]);
 		if (nmmap) {
-			phytium_npu_set_dma_buf_status(nmmap->dma_buf->priv, NPU_BUF_UPDATED_BY_HW);
+			nmmap->buffer_status = NPU_BUF_UPDATED_BY_HW;
 			pr_debug("Stream complete and set dma buffer %d status %d",
 				 estream->fd[i], NPU_BUF_UPDATED_BY_HW);
 		}
@@ -519,7 +512,6 @@ int phytium_npu_check_stream_buf_is_ready(struct phytium_npu_stream *nstream)
 	struct npu_user_submit_stream *nustream = &nstream->nustream;
 	struct npu_excute_stream *estream = &nustream->estream;
 	struct npu_mctx_map *nmmap;
-	struct npu_unified_heap_buffer *buffer;
 	size_t i;
 
 	if (nstream->all_buf_ready)
@@ -528,8 +520,7 @@ int phytium_npu_check_stream_buf_is_ready(struct phytium_npu_stream *nstream)
 	for (i = 0; i < estream->in; i++) {
 		nmmap = phytium_npu_find_mmu_ctx_map(nstream->session, estream->fd[i]);
 		if (nmmap) {
-			buffer = nmmap->dma_buf->priv;
-			if (buffer->buffer_status == NPU_BUF_UNUPDATE)
+			if (nmmap->buffer_status == NPU_BUF_UNUPDATE)
 				return FALSE;
 		} else {
 			return FALSE;
