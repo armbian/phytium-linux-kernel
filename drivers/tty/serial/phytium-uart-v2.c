@@ -41,6 +41,14 @@ struct phytium_uart_port {
 	char			type[TYPE_MAX_LEN];
 	u8			*rx_addr;
 	u8			*tx_addr;
+	/*
+	 * Physical address of rx_addr as handed over to the RP with
+	 * SET_DDR_BASE.  rx_addr itself is overwritten with the payload
+	 * address of every received frame, so the registered address has to
+	 * be remembered separately in order to be able to hand it over again
+	 * after a system resume.
+	 */
+	u64			rx_dma_base;
 	struct device		*dev;
 	struct clk		*clk;
 	void __iomem		*shmem_base;
@@ -1231,7 +1239,9 @@ static void set_rx_addr(struct phytium_uart_port *pup)
 
 	cmd_subid = getHexValue(cmd);
 	msg_fill(&msg, UART_MODULE_ID, MSG_SET, cmd_subid, 0);
-	mem_addr = (u64)__virt_to_phys((u64)pup->rx_addr);
+	if (!pup->rx_dma_base)
+		pup->rx_dma_base = (u64)__virt_to_phys((u64)pup->rx_addr);
+	mem_addr = pup->rx_dma_base;
 	/*
 	 * we use first 8 bytes of data array store rx buffer
 	 * address, last 4 bytes represent size of rx buffer size.
@@ -1400,8 +1410,15 @@ static int phytium_uart_resume(struct device *dev)
 	struct platform_device *pdev = to_platform_device(dev);
 	struct phytium_uart_port *pup = platform_get_drvdata(pdev);
 
-	if (pup)
+	if (pup) {
+		/*
+		 * The RV is re-initialised together with the system and loses
+		 * the DDR RX buffer address, so hand it over again here:
+		 */
+		if (pup->use_ddr == true)
+			set_rx_addr(pup);
 		uart_resume_port(&phytium_uart, &pup->port);
+	}
 	return 0;
 }
 #endif
