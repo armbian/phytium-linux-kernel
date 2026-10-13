@@ -100,6 +100,11 @@ int phytium_npu_config_dma_address(struct phytium_npu_session *sess,
 	for (i = 0; i < nestream->all; i++) {
 		if (!nestream->fd[i])
 			continue;
+		if (nusstream->idx[i] >= NPU_MAX_DMA_ADDRS) {
+			pr_err("Invalid stream buf idx %u", nusstream->idx[i]);
+			return -EINVAL;
+		}
+
 		nmmap = phytium_npu_find_mmu_ctx_map(sess, nestream->fd[i]);
 		if (!nmmap) {
 			pr_err("Not find stream buf fd %d", nestream->fd[i]);

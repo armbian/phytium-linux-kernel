@@ -64,12 +64,13 @@ static int phytium_npu_release(struct inode *inode, struct file *file)
 static ssize_t phytium_npu_read(struct file *file, char __user *buf, size_t len, loff_t *ppos)
 {
 	struct phytium_npu_session *sess = file->private_data;
-	struct phytium_npu_dev *npu = sess->npu_dev;
+	struct phytium_npu_dev *npu;
 	int ret, ret_len;
 
 	pr_debug("%s:user reads the response", __func__);
 	if (!sess)
 		return -EINVAL;
+	npu = sess->npu_dev;
 	pr_debug("%s: with sess :%p, id:%d", __func__, sess, sess->id);
 	ret = mutex_lock_interruptible(&npu->mutex_lock);
 	if (ret)
@@ -130,11 +131,17 @@ static ssize_t phytium_npu_write(struct file *file, const char __user *buf,
 				 size_t count, loff_t *pposn)
 {
 	struct phytium_npu_session *sess = file->private_data;
-	struct phytium_npu_dev *npu = sess->npu_dev;
+	struct phytium_npu_dev *npu;
+	int ret;
 
 	if (!sess)
 		return -EINVAL;
-	phytium_npu_write_stream(npu, sess, buf, count);
+	npu = sess->npu_dev;
+	if (count > sizeof(struct npu_user_submit_stream))
+		return -EINVAL;
+	ret = phytium_npu_write_stream(npu, sess, buf, count);
+	if (ret)
+		return ret;
 	return count;
 }
 
@@ -291,11 +298,13 @@ static int phytium_npu_mm_import(struct phytium_npu_dev *npu,
 		return ret;
 
 	ret = phytium_npu_mmu_map_init(npu, sess, map);
-	if (ret)
+	if (ret) {
+		mutex_unlock(&npu->mutex_lock);
 		return ret;
-	phytium_npu_import_dmabuf(npu, sess, map);
+	}
+	ret = phytium_npu_import_dmabuf(npu, sess, map);
 	mutex_unlock(&npu->mutex_lock);
-	return 0;
+	return ret;
 }
 
 static int phytium_npu_mm_map2cache(struct phytium_npu_dev *npu,
@@ -331,11 +340,12 @@ phytium_npu_get_info(struct phytium_npu_dev *npu, struct phytium_npu_session *se
 static long phytium_npu_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	struct phytium_npu_session *sess = file->private_data;
-	struct phytium_npu_dev *npu = sess->npu_dev;
+	struct phytium_npu_dev *npu;
 	int retval = 0;
 
 	if (!sess)
 		return -EINVAL;
+	npu = sess->npu_dev;
 	dev_dbg(npu->dev, "%s: cmd: 0x%x\n", __func__, cmd);
 
 	switch (cmd) {

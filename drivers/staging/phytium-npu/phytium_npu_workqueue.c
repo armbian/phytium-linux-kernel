@@ -274,6 +274,12 @@ static int phytium_npu_add_stream(struct phytium_npu_dev *npu,
 		return -EFAULT;
 	}
 
+	if (nesstream->all > NPU_MAX_DMA_ADDRS || nesstream->in > nesstream->all) {
+		pr_err("Invalid stream buffer count all:%u in:%u", nesstream->all,
+				nesstream->in);
+		return -EINVAL;
+	}
+
 	ret = phytium_npu_check_stream_buf(sess, &nstream->nustream);
 	if (ret) {
 		pr_err("Not find stream dma buf fd :%d from usr strem!",
@@ -293,6 +299,9 @@ static int phytium_npu_add_stream(struct phytium_npu_dev *npu,
 			pr_debug("%s Success for queued a new stream", __func__);
 		else
 			pr_debug("Not Success for activating a new stream\n");
+	} else if (ret) {
+		list_del(&nstream->stream_list_entry);
+		return ret;
 	}
 
 	return 0;
@@ -324,7 +333,7 @@ int phytium_npu_write_stream(struct phytium_npu_dev *npu,
 
 	nstream = kzalloc(sizeof(*nstream), GFP_KERNEL);
 	if (!nstream)
-		return -EINVAL;
+		return -ENOMEM;
 
 	nstream->session = sess;
 	nstream->stream_status = NPU_STREAM_NONE;
@@ -340,8 +349,11 @@ int phytium_npu_write_stream(struct phytium_npu_dev *npu,
 	if (ret)
 		goto err_copy;
 
-	phytium_npu_add_stream(npu, sess, nstream);
+	ret = phytium_npu_add_stream(npu, sess, nstream);
 	mutex_unlock(&npu->mutex_lock);
+	if (ret)
+		goto err_copy;
+
 	return 0;
 
 err_copy:

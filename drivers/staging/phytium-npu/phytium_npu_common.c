@@ -544,12 +544,20 @@ int phytium_npu_submit_stream(struct phytium_npu_dev *npu,
 			      struct phytium_npu_session *sess,
 								struct phytium_npu_stream *nstream)
 {
+	int ret;
+
 	GET_TIME_NS(&npu->ts);
 	phytium_npu_try_resume_work(npu);
 	phytium_npu_config_clock(npu, TRUE);
 	phytium_npu_config_hl_wdt(npu);
 	phytium_npu_mmu_config_dev_mmu(sess);
-	phytium_npu_config_dma_address(sess, nstream);
+	ret = phytium_npu_config_dma_address(sess, nstream);
+	if (ret) {
+		dev_err(npu->dev, "Failed to config DMA address for stream sid:%#x, ret=%d\n",
+				nstream->nustream.estream.sid, ret);
+        return ret;
+	}
+
 	phytium_npu_clear_irq_status(npu, NPU_ALL_EVENT);
 	phytium_npu_debug_set_hw_register(npu, npu->activated_stream->session);
 	phytium_npu_config_event(npu, NPU_ALL_EVENT, TRUE); /* enable all event */
