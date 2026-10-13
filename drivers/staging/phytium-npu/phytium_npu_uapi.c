@@ -82,13 +82,16 @@ static ssize_t phytium_npu_read(struct file *file, char __user *buf, size_t len,
 			return -EAGAIN;
 		}
 		dev_dbg(npu->dev, "%s: going to sleep\n", __func__);
-		if (wait_event_interruptible(sess->response_wq,
-					     !list_empty(&sess->response_list))) {
+		mutex_unlock(&npu->mutex_lock);
+		ret = wait_event_interruptible(sess->response_wq,
+						!list_empty(&sess->response_list));
+		if (ret) {
 			dev_dbg(npu->dev, "%s: signal\n", __func__);
-			mutex_unlock(&npu->mutex_lock);
-			return -ERESTARTSYS;
+			return ret;
 		}
-
+		ret = mutex_lock_interruptible(&npu->mutex_lock);
+		if (ret)
+			return ret;
 		dev_dbg(npu->dev, "%s: woken up\n", __func__);
 	}
 
