@@ -654,11 +654,12 @@ int phytium_npu_handle_thread_irq(struct device *dev)
 	struct phytium_npu_dev *npu_dev = dev_get_drvdata(dev);
 	struct phytium_npu_stream *nstream = npu_dev->activated_stream;
 	int err = 0, err_flag = 0, status;
+	unsigned long flags;
 
 	mutex_lock(&npu_dev->mutex_lock);
-	spin_lock(&npu_dev->spin_irq_lock);
+	spin_lock_irqsave(&npu_dev->spin_irq_lock, flags);
 	status = npu_dev->irq_status;
-	spin_unlock(&npu_dev->spin_irq_lock);
+	spin_unlock_irqrestore(&npu_dev->spin_irq_lock, flags);
 	if (status & (NPU_AXI_EVENT | NPU_ERR_EVENT)) {
 		/* must reset hw */
 		err = npu_dev->irq_status & (NPU_AXI_EVENT | NPU_ERR_EVENT);
