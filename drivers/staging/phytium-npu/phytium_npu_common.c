@@ -419,18 +419,19 @@ static int phytium_npu_response_stream(struct phytium_npu_session *sess,
 	struct npu_user_submit_stream *nustream = &nstream->nustream;
 	int size, alloc_size;
 
-	alloc_size = sizeof(*nustream_rsp);
-	if (nstream->nustream.estream.stype == NPU_STREAM_SUBMIT) {
-		size = MAX_NPU_UCNN_RSP_SIZE;
-		alloc_size += (MAX_NPU_UCNN_RSP_SIZE - MAX_NPU_USER_RSP_SIZE);
-	} else {
-		size = MAX_NPU_USER_RSP_SIZE;
-	}
-	nustream_rsp = kzalloc(alloc_size, GFP_KERNEL);
-	if (!nustream_rsp)
-		return -ENOMEM;
+	if (nustream->estream.sflags & NPU_COMPUTEFLAG_NOTIFY) {
+		alloc_size = sizeof(*nustream_rsp);
+		if (nstream->nustream.estream.stype == NPU_STREAM_SUBMIT) {
+			size = MAX_NPU_UCNN_RSP_SIZE;
+			alloc_size += (MAX_NPU_UCNN_RSP_SIZE - MAX_NPU_USER_RSP_SIZE);
+		} else {
+			size = MAX_NPU_USER_RSP_SIZE;
+		}
 
-	if (nustream->estream.stype & NPU_COMPUTEFLAG_NOTIFY) {
+		nustream_rsp = kzalloc(alloc_size, GFP_KERNEL);
+		if (!nustream_rsp)
+			return -ENOMEM;
+
 		if (!nstream->rsp) {
 			nstream->rsp = nustream_rsp;
 			INIT_LIST_HEAD(&nustream_rsp->stream_rsp_list_entry);
@@ -444,16 +445,18 @@ static int phytium_npu_response_stream(struct phytium_npu_session *sess,
 		nustream_rsp->session = sess;
 
 		list_add_tail(&nustream_rsp->stream_rsp_list_entry, &sess->response_list);
-		pr_debug("session id:%d response stream id:%#x, err_no:%d errflag:%x",
+		pr_debug("session id:%d response stream id:%#x, err_no:%d errflag:%x\n",
 			 sess->id, sid, err_no, errflag);
 		wake_up(&sess->response_wq);
-		if (!sess->npu_dev->is_use_repeat) {
-			nustream_rsp->session = NULL;
-			nstream->rsp = NULL;
-			list_del(&nstream->stream_list_entry);
-			kfree(nstream);
-			pr_debug("free stream id:%#x", sid);
-		}
+	}
+
+	if (!sess->npu_dev->is_use_repeat) {
+		if (nstream->rsp)
+			nstream->rsp->session = NULL;
+		nstream->rsp = NULL;
+		list_del(&nstream->stream_list_entry);
+		kfree(nstream);
+		pr_debug("free stream id:%#x\n", sid);
 	}
 
 	return 0;
