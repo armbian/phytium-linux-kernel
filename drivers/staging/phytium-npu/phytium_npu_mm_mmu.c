@@ -121,7 +121,7 @@ struct npu_mctx_map *phytium_npu_mmu_map_init(struct phytium_npu_dev *npu,
 	struct npu_mctx_map *ncmap;
 	int ctxid, ret;
 
-	ncmap = devm_kzalloc(npu->dev, sizeof(*ncmap), GFP_KERNEL);
+	ncmap = kzalloc(sizeof(*ncmap), GFP_KERNEL);
 	if (!ncmap)
 		return ERR_PTR(-ENOMEM);
 
@@ -146,7 +146,7 @@ struct npu_mctx_map *phytium_npu_mmu_map_init(struct phytium_npu_dev *npu,
 	ret = phytium_npu_mmu_get_dma_buf(ncmap);
 	if (ret) {
 		list_del(&ncmap->mctx_map_entry);
-		devm_kfree(npu->dev, ncmap);
+		kfree(ncmap);
 		dev_err(npu->dev, "mmu context is not ready");
 		return ERR_PTR(ret);
 	}
@@ -160,7 +160,7 @@ int phytium_npu_mmu_map_destroy(struct phytium_npu_dev *npu,
 {
 	dma_buf_put(ncmap->dma_buf);
 	list_del(&ncmap->mctx_map_entry);
-	devm_kfree(npu->dev, ncmap);
+	kfree(ncmap);
 	PRDEBUG("free ncmap :%p", ncmap);
 	return 0;
 }
@@ -660,7 +660,7 @@ static int phytium_npu_mmu_unmap_sg(struct npu_mctx_map *ncmap, struct sg_table 
 		}
 	}
 	if (ncmap->attach && ncmap->sgt && ncmap->dma_buf) {
-		dma_buf_unmap_attachment(ncmap->attach, ncmap->sgt, DMA_BIDIRECTIONAL);
+		dma_buf_unmap_attachment_unlocked(ncmap->attach, ncmap->sgt, DMA_BIDIRECTIONAL);
 		dma_buf_detach(ncmap->dma_buf, ncmap->attach);
 		pr_debug("-----detach dma buf fd:%d", ncmap->dma_buf_fd);
 	} else {
@@ -705,7 +705,7 @@ int phytium_npu_import_dmabuf(struct phytium_npu_dev *npu,
 		goto free;
 	}
 
-	sgt = dma_buf_map_attachment(attach, DMA_BIDIRECTIONAL);
+	sgt = dma_buf_map_attachment_unlocked(attach, DMA_BIDIRECTIONAL);
 	if (IS_ERR(sgt)) {
 		err = PTR_ERR(sgt);
 		goto detach;
@@ -723,7 +723,7 @@ int phytium_npu_import_dmabuf(struct phytium_npu_dev *npu,
 	return 0;
 
 umap:
-	dma_buf_unmap_attachment(attach, sgt, DMA_BIDIRECTIONAL);
+	dma_buf_unmap_attachment_unlocked(attach, sgt, DMA_BIDIRECTIONAL);
 detach:
 	dma_buf_detach(buf, attach);
 	pr_debug("put dma buf fd:%d", ncmap->dma_buf_fd);
