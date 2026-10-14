@@ -114,16 +114,16 @@ static int phytium_npu_mmu_get_dma_buf(struct npu_mctx_map *nmap)
 #define CONTEXT_ID_SHIFT	4
 #define GET_CONTEXT_ID(X, D)	((X)->id % 4 + (D) * CONTEXT_ID_SHIFT)
 
-int phytium_npu_mmu_map_init(struct phytium_npu_dev *npu,
+struct npu_mctx_map *phytium_npu_mmu_map_init(struct phytium_npu_dev *npu,
 			     struct phytium_npu_session *sess,
 							struct npu_memory_map *usr_mmap)
 {
 	struct npu_mctx_map *ncmap;
-	int ctxid;
+	int ctxid, ret;
 
 	ncmap = devm_kzalloc(npu->dev, sizeof(*ncmap), GFP_KERNEL);
 	if (!ncmap)
-		return -ENOMEM;
+		return ERR_PTR(-ENOMEM);
 
 	PRDEBUG("alloc ncmap :%p for fd %d", ncmap, usr_mmap->fd);
 	ncmap->dma_buf_fd = usr_mmap->fd;
@@ -143,15 +143,22 @@ int phytium_npu_mmu_map_init(struct phytium_npu_dev *npu,
 
 	ncmap->mctx = sess->mmu_ctx[ctxid].mctx;
 	list_add(&ncmap->mctx_map_entry, &sess->mmu_ctx[ctxid].mctx->maplist);
-	phytium_npu_mmu_get_dma_buf(ncmap);
+	ret = phytium_npu_mmu_get_dma_buf(ncmap);
+	if (ret) {
+		list_del(&ncmap->mctx_map_entry);
+		devm_kfree(npu->dev, ncmap);
+		dev_err(npu->dev, "mmu context is not ready");
+		return ERR_PTR(ret);
+	}
 	PRDEBUG("%s type ctxid %d mmu hw contex id %u", __func__,
 		ctxid, sess->mmu_ctx[ctxid].context_id);
-	return 0;
+	return ncmap;
 }
 
-static inline int phytium_npu_mmu_map_destroy(struct phytium_npu_dev *npu,
+int phytium_npu_mmu_map_destroy(struct phytium_npu_dev *npu,
 					      struct npu_mctx_map *ncmap)
 {
+	dma_buf_put(ncmap->dma_buf);
 	list_del(&ncmap->mctx_map_entry);
 	devm_kfree(npu->dev, ncmap);
 	PRDEBUG("free ncmap :%p", ncmap);
@@ -655,8 +662,7 @@ static int phytium_npu_mmu_unmap_sg(struct npu_mctx_map *ncmap, struct sg_table 
 	if (ncmap->attach && ncmap->sgt && ncmap->dma_buf) {
 		dma_buf_unmap_attachment(ncmap->attach, ncmap->sgt, DMA_BIDIRECTIONAL);
 		dma_buf_detach(ncmap->dma_buf, ncmap->attach);
-		dma_buf_put(ncmap->dma_buf);
-		pr_debug("-----put dma buf fd:%d", ncmap->dma_buf_fd);
+		pr_debug("-----detach dma buf fd:%d", ncmap->dma_buf_fd);
 	} else {
 		pr_err("who is null ? attach:%s, sgt:%s, dam_buf:%s", ncmap->attach ? "OK" : NULL,
 		       ncmap->sgt ? "OK" : NULL, ncmap->dma_buf ? "OK" : NULL);
@@ -685,19 +691,12 @@ int phytium_npu_mmu_unmap(struct phytium_npu_dev *npu, struct phytium_npu_sessio
 
 int phytium_npu_import_dmabuf(struct phytium_npu_dev *npu,
 			      struct phytium_npu_session *sess,
-								struct npu_memory_map *usr_mmap)
+								struct npu_mctx_map *ncmap)
 {
 	struct dma_buf_attachment *attach;
 	struct sg_table *sgt;
-	struct npu_mctx_map *ncmap;
 	struct dma_buf *buf;
 	int err;
-
-	ncmap = phytium_npu_find_mmu_ctx_map(sess, usr_mmap->fd);
-	if (!ncmap)	{
-		dev_err(npu->dev, "Not find npu mmu ctx form sess(%d).", sess->id);
-		return -EINVAL;
-	}
 
 	buf = ncmap->dma_buf;
 	attach = dma_buf_attach(buf, npu->dev);
@@ -715,24 +714,20 @@ int phytium_npu_import_dmabuf(struct phytium_npu_dev *npu,
 	if (!npu->nmmu_config.mode_bypass) {
 		err = phytium_npu_mmu_map_sg(sess, ncmap, sgt);
 		if (err < 0)
-			goto detach;
+			goto umap;
 	}
 	ncmap->dma_buf = buf;
 	ncmap->attach = attach;
 	ncmap->sgt = sgt;
-	ncmap->virt_addr = usr_mmap->vaddr;
 
 	return 0;
+
+umap:
+	dma_buf_unmap_attachment(attach, sgt, DMA_BIDIRECTIONAL);
 detach:
-	if (!IS_ERR_OR_NULL(sgt))
-		dma_buf_unmap_attachment(attach, sgt, DMA_BIDIRECTIONAL);
-
 	dma_buf_detach(buf, attach);
-	dma_buf_put(buf);
-	pr_debug("put dma buf fd:%d", usr_mmap->fd);
+	pr_debug("put dma buf fd:%d", ncmap->dma_buf_fd);
 free:
-	kfree(attach);
-
 	return err;
 }
 

@@ -291,6 +291,7 @@ static int phytium_npu_mm_import(struct phytium_npu_dev *npu,
 {
 	struct npu_memory_map tmp;
 	struct npu_memory_map *map = &tmp;
+	struct npu_mctx_map *ncmap = NULL;
 	int ret;
 
 	if (copy_from_user(map, arg, sizeof(*map)))
@@ -300,12 +301,16 @@ static int phytium_npu_mm_import(struct phytium_npu_dev *npu,
 	if (ret)
 		return ret;
 
-	ret = phytium_npu_mmu_map_init(npu, sess, map);
-	if (ret) {
+	ncmap = phytium_npu_mmu_map_init(npu, sess, map);
+	if (IS_ERR(ncmap)) {
+		ret = PTR_ERR(ncmap);
 		mutex_unlock(&npu->mutex_lock);
 		return ret;
 	}
-	ret = phytium_npu_import_dmabuf(npu, sess, map);
+	ret = phytium_npu_import_dmabuf(npu, sess, ncmap);
+	if (ret) {
+		phytium_npu_mmu_map_destroy(npu, ncmap);
+	}
 	mutex_unlock(&npu->mutex_lock);
 	return ret;
 }

@@ -151,10 +151,12 @@ struct phytium_npu_dev *phytium_npu_get_npudev(void);
 int phytium_npu_mmu_dev_init(struct phytium_npu_dev *npudev, int page_size);
 int phytium_npu_create_new_mmu_context(struct phytium_npu_dev *npu,
 				       struct phytium_npu_session *session);
-int phytium_npu_mmu_map_init(struct phytium_npu_dev *npu, struct phytium_npu_session *sess,
+struct npu_mctx_map *phytium_npu_mmu_map_init(struct phytium_npu_dev *npu, struct phytium_npu_session *sess,
 			     struct npu_memory_map *usr_mmap);
+int phytium_npu_mmu_map_destroy(struct phytium_npu_dev *npu,
+					      struct npu_mctx_map *ncmap);
 int phytium_npu_import_dmabuf(struct phytium_npu_dev *npu, struct phytium_npu_session *sess,
-			      struct npu_memory_map *usr_mmap);
+			      struct npu_mctx_map *ncmap);
 int phytium_npu_release_mmu_context(struct phytium_npu_dev *npu,
 				    struct phytium_npu_session *session);
 int phytium_npu_mmu_unmap(struct phytium_npu_dev *npu, struct phytium_npu_session *sess,
