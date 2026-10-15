@@ -260,136 +260,176 @@ phytium_npu_get_pd_phy_addr_in_pc_entry(struct npu_mmu_catalogue *mmu_pc, u64 vi
 	return pd_cpu_addr;
 }
 
-static int phytium_npu_prepare_mmu_source(struct phytium_npu_mmu_context *nmctx,
-					  struct npu_mmu_catalogue *mmu_pc,
-					   u64 virt)
+static int phytium_npu_ensure_mmu_pc(struct phytium_npu_dev *npu,
+				     struct phytium_npu_mmu_context *nmctx,
+				     struct npu_mmu_catalogue *mmu_pc,
+				     u64 virt)
 {
-	struct npu_mmu_pd *pd;
-	struct npu_mmu_pt *pt;
-	u32 entry, pd_entry;
-	u64 *addr;
-	int ret = 0;
-	static int is_new_pd_entry;
 	dma_addr_t dma_addr;
-
-	struct phytium_npu_dev *npu = phytium_npu_get_npudev();
+	void *cpu_addr;
 
 	if (!mmu_pc->desc.phys) {
-		addr = dma_alloc_coherent(npu->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
-					  &dma_addr, GFP_KERNEL);
-		if (!addr)
+		cpu_addr = dma_alloc_coherent(npu->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
+					      &dma_addr, GFP_KERNEL);
+		if (!cpu_addr)
 			return -ENOMEM;
 
+		mmu_pc->desc.cpu_addr = (u64)cpu_addr;
+		mmu_pc->desc.phys = dma_addr;
+		mmu_pc->desc.npu_addr_base = virt;
 		nmctx->pc_base_phys_addr = dma_addr >> PHYT_MMU_PC_ADDR_SHIFT;
 		PRDEBUG("create page catalogue phys address %#llx, Write context:%#x",
 			dma_addr, nmctx->pc_base_phys_addr);
-		/* create page directory , page catalog store address info himself*/
-		mmu_pc->desc.cpu_addr = (u64)addr;
-		mmu_pc->desc.phys = dma_addr;
-		mmu_pc->desc.npu_addr_base = virt;
 	}
 
 	if (!mmu_pc->pd) {
-		/* page directory is NULL */
-		mmu_pc->pd = kcalloc(PD_NUM, sizeof(struct npu_mmu_pd *), GFP_KERNEL);
-		if (!mmu_pc->pd) {
-			ret = -ENOMEM;
-			goto no_pd;
-		}
+		mmu_pc->pd = kcalloc(PD_NUM, sizeof(*mmu_pc->pd), GFP_KERNEL);
+		if (!mmu_pc->pd)
+			return -ENOMEM;
 		PRDEBUG("create page directory virt address %p", mmu_pc->pd);
 	}
 
-	pd_entry = phytium_npu_get_mmu_pd_entry(virt);
-	if (!mmu_pc->pd[pd_entry]) {
-		mmu_pc->pd[pd_entry] = kzalloc(sizeof(*mmu_pc->pd[pd_entry]), GFP_KERNEL);
-		if (!mmu_pc->pd[pd_entry]) {
-			ret = -ENOMEM;
-			goto no_pd_entry;
-		}
-		is_new_pd_entry = 1;
-		PRDEBUG("create page directory entry %d virt address %p",
-			pd_entry, mmu_pc->pd[pd_entry]);
+	return 0;
+}
+
+static struct npu_mmu_pd *
+phytium_npu_ensure_mmu_pd(struct phytium_npu_dev *npu,
+			  struct npu_mmu_catalogue *mmu_pc,
+			  u64 virt, bool *is_new_pd)
+{
+	u32 pd_entry = phytium_npu_get_mmu_pd_entry(virt);
+	struct npu_mmu_pd *pd = mmu_pc->pd[pd_entry];
+	struct mmu_page_desc *ext_desc;
+	dma_addr_t dma_addr;
+	void *cpu_addr;
+
+	*is_new_pd = false;
+
+	if (!pd) {
+		pd = kzalloc(sizeof(*pd), GFP_KERNEL);
+		if (!pd)
+			return ERR_PTR(-ENOMEM);
+
+		mmu_pc->pd[pd_entry] = pd;
+		*is_new_pd = true;
 	}
 
-	pd = mmu_pc->pd[pd_entry];
+	if (pd->desc.phys)
+		return pd;
 
-	if (!pd->desc.phys) {
-		if (!phytium_npu_get_pc_entry_valid(mmu_pc, virt)) {
-			pd->desc.cpu_addr = (u64)dma_alloc_coherent(npu->dev,
-							    PHYT_MMU_ALLOC_PAGE_SIZE,
-							    &dma_addr, GFP_KERNEL);
-			pd->desc.phys = dma_addr;
-			mmu_pc->pd_ext.pd_desc[mmu_pc->pd_ext.valid_pd] =
-				kzalloc(sizeof(*mmu_pc->pd_ext.pd_desc[mmu_pc->pd_ext.valid_pd]),
-					GFP_KERNEL);
-			memcpy(mmu_pc->pd_ext.pd_desc[mmu_pc->pd_ext.valid_pd],
-			       &pd->desc, sizeof(pd->desc));
-			mmu_pc->pd_ext.valid_pd++;
-		} else {
-			pd->desc.phys = phytium_npu_get_pd_phy_addr_in_pc_entry(mmu_pc, virt);
-			pd->desc.cpu_addr = (u64)phys_to_virt(pd->desc.phys);
-		}
+	if (!phytium_npu_get_pc_entry_valid(mmu_pc, virt)) {
+		cpu_addr = dma_alloc_coherent(npu->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
+					      &dma_addr, GFP_KERNEL);
+		if (!cpu_addr)
+			goto err_free_pd;
 
-		if (!pd->desc.cpu_addr) {
-			pr_err("No mem for page directory.");
-			ret = -ENOMEM;
-			goto no_pd_store_page;
-		}
-		pd->desc.npu_addr_base = virt;
-		PRDEBUG("create page directory entry desc virt address %llx", pd->desc.cpu_addr);
+		pd->desc.cpu_addr = (u64)cpu_addr;
+		pd->desc.phys = dma_addr;
+
+		ext_desc = kmemdup(&pd->desc, sizeof(pd->desc), GFP_KERNEL);
+		if (!ext_desc)
+			goto err_free_dma;
+
+		mmu_pc->pd_ext.pd_desc[mmu_pc->pd_ext.valid_pd] = ext_desc;
+		mmu_pc->pd_ext.valid_pd++;
+	} else {
+		pd->desc.phys = phytium_npu_get_pd_phy_addr_in_pc_entry(mmu_pc, virt);
+		pd->desc.cpu_addr = (u64)phys_to_virt(pd->desc.phys);
+		if (!pd->desc.cpu_addr)
+			goto err_free_pd;
 	}
+	pd->desc.npu_addr_base = virt;
+	PRDEBUG("create page directory entry desc virt address %llx", pd->desc.cpu_addr);
+	return pd;
 
-	if (!pd->pt) {
-		/* page table is NULL */
-		pd->pt = kzalloc(sizeof(*pd->pt), GFP_KERNEL);
+err_free_dma:
+	dma_free_coherent(npu->dev, PHYT_MMU_ALLOC_PAGE_SIZE, cpu_addr, dma_addr);
+	memset(&pd->desc, 0, sizeof(pd->desc));
+err_free_pd:
+	if (*is_new_pd) {
+		kfree(pd);
+		mmu_pc->pd[pd_entry] = NULL;
+	}
+	return ERR_PTR(-ENOMEM);
+}
+
+static int phytium_npu_ensure_mmu_pt(struct phytium_npu_dev *npu,
+				     struct npu_mmu_pd *pd,
+				     u64 virt, bool is_new_pd)
+{
+	u32 pd_entry = phytium_npu_get_mmu_pd_entry(virt);
+	struct npu_mmu_pt *pt = pd->pt;
+	dma_addr_t dma_addr;
+	void *cpu_addr;
+	bool is_new_pt = false;
+
+	if (!pt) {
+		pt = kzalloc(sizeof(*pt), GFP_KERNEL);
+		if (!pt)
+			return -ENOMEM;
+
+		pd->pt = pt;
+		is_new_pt = true;
 		PRDEBUG("create page table address %p", pd->pt);
-		if (!pd->pt) {
-			ret = -ENOMEM;
-			goto no_pt;
-		}
 	}
 
-	entry = phytium_npu_get_mmu_entry(virt);
-	pt = pd->pt;
+	if (pt->desc.phys)
+		return 0;
 
-	if (!pt->desc.phys) {
-		if (is_new_pd_entry) {
-			pt->desc.cpu_addr = (u64)dma_alloc_coherent(npu->dev,
-							    PHYT_MMU_ALLOC_PAGE_SIZE,
-							    &dma_addr, GFP_KERNEL);
-			is_new_pd_entry = 0;
-			pd->pt_page_addr[pd_entry] = pt->desc.cpu_addr;
-			PRDEBUG("create page table entry desc virt address %#llx",
+	if (is_new_pd) {
+		cpu_addr = dma_alloc_coherent(npu->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
+					      &dma_addr, GFP_KERNEL);
+		if (!cpu_addr)
+			goto err_free_pt;
+
+		pt->desc.cpu_addr = (u64)cpu_addr;
+		pt->desc.phys = dma_addr;
+		pd->pt_page_addr[pd_entry] = pt->desc.cpu_addr;
+		PRDEBUG("create page table entry desc virt address %#llx",
 				pt->desc.cpu_addr);
-		} else {
-			pt->desc.cpu_addr = pd->pt_page_addr[pd_entry];
-			PRDEBUG("reuse page table entry desc virt address %#llx, pd->page:%#llx",
-				pt->desc.cpu_addr, pd->desc.cpu_addr);
-		}
+	} else {
+		pt->desc.cpu_addr = pd->pt_page_addr[pd_entry];
+		if (!pt->desc.cpu_addr)
+			goto err_free_pt;
 
-		if (!pt->desc.cpu_addr) {
-			pr_err("No mem for page table.");
-			ret = -ENOMEM;
-			goto no_pt_entry;
-		}
-		pt->desc.phys = virt_to_phys((u64 *)pt->desc.cpu_addr);
-		pt->desc.npu_addr_base = virt;
+		pt->desc.phys = virt_to_phys((void *)pt->desc.cpu_addr);
+		PRDEBUG("reuse page table entry desc virt address %#llx, pd->page:%#llx",
+				pt->desc.cpu_addr, pd->desc.cpu_addr);
 	}
+
+	pt->desc.npu_addr_base = virt;
 	return 0;
 
-no_pt_entry:
-	kfree(pd->pt);
-no_pt:
-	kfree((u64 *)pd->desc.cpu_addr);
-no_pd_store_page:
-	kfree(mmu_pc->pd[pd_entry]);
-no_pd_entry:
-	kfree(mmu_pc->pd);
-no_pd:
-	kfree((u64 *)mmu_pc->desc.cpu_addr);
-	mmu_pc->desc.cpu_addr = 0;
-	mmu_pc->desc.phys = 0;
-	return ret;
+err_free_pt:
+	if (is_new_pt) {
+		kfree(pt);
+		pd->pt = NULL;
+	}
+	return -ENOMEM;
+}
+
+static struct npu_mmu_pd *
+phytium_npu_prepare_mmu_source(struct phytium_npu_mmu_context *nmctx,
+			       struct npu_mmu_catalogue *mmu_pc, u64 virt)
+{
+	struct phytium_npu_dev *npu = phytium_npu_get_npudev();
+	struct npu_mmu_pd *pd;
+	bool is_new_pd;
+	int ret;
+
+	ret = phytium_npu_ensure_mmu_pc(npu, nmctx, mmu_pc, virt);
+	if (ret)
+		return ERR_PTR(ret);
+
+	pd = phytium_npu_ensure_mmu_pd(npu, mmu_pc, virt, &is_new_pd);
+	if (IS_ERR(pd))
+		return pd;
+
+	ret = phytium_npu_ensure_mmu_pt(npu, pd, virt, is_new_pd);
+	if (ret)
+		return ERR_PTR(ret);
+
+	return pd;
 }
 
 static int phytium_npu_write_mmu_pt(struct npu_mmu_pt *mmu_pt, int entry,
@@ -470,8 +510,13 @@ static int phytium_npu_mmu_unmap_addr(struct phytium_npu_mmu_context *pnmctx,
 		return -EINVAL;
 	}
 	mmu_pc = nmctx->mmu_pc;
-	if (!nmctx) {
+	if (!mmu_pc) {
 		pr_err("mpu mmu catalogue is NULL point");
+		return -EINVAL;
+	}
+
+	if (!mmu_pc->ref_count) {
+		pr_info("mmu page catalogue is NULL!");
 		return -EINVAL;
 	}
 
@@ -482,60 +527,65 @@ static int phytium_npu_mmu_unmap_addr(struct phytium_npu_mmu_context *pnmctx,
 	pt_entry = phytium_npu_get_mmu_entry(unmap_virt);
 	PRDEBUG("pc entry:%d, pd entry:%d pt entry %d", entry, pd_entry, pt_entry);
 
-	if (!mmu_pc->ref_count) {
-		pr_info("mmu page catalogue is NULL!");
-		return -11;
-	}
-
-	mmu_pc->ref_count ? mmu_pc->ref_count-- : mmu_pc->ref_count;
+	if (mmu_pc->ref_count > 0)
+		mmu_pc->ref_count--;
 
 	pd = mmu_pc->pd[pd_entry];
-	if (pd)	{
-		pd->ref_count ? pd->ref_count-- : pd->ref_count;
-		PRDEBUG("pd valid:%lld", pd->ref_count);
-		pt = pd->pt;
-		if (pt)	{
-			if (pt->valid == 1)	{
-				dma_free_coherent(pnmctx->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
-						  (u64 *)pt->desc.cpu_addr, pt->desc.phys);
 
-				pt->desc.cpu_addr = 0;
-				pt->desc.phys = 0;
-				PRDEBUG("**free only pt cpu address :%p", pt);
-				pt->valid ? pt->valid-- : pt->valid;
-				pt = NULL;
-			} else if (pt->valid) {
-				phytium_npu_write_mmu_pt(pt, pt_entry, 0, PHYT_MMU_ENTRY_INVALID);
-				pt->valid ? pt->valid-- : pt->valid;
-				PRDEBUG("pt valid:%d", pt->valid);
-			}
-		}
+	if (!pd)
+		goto check_pc_empty;
 
-		if (!pd->ref_count) {
-			pd->desc.cpu_addr = 0;
-			pd->desc.phys = 0;
-			kfree(pd->pt); //free page table point
-			pd->pt = NULL;
-			kfree(pd);
-			mmu_pc->pd[pd_entry] = NULL;
+	if (pd->ref_count > 0)
+		pd->ref_count--;
+
+	PRDEBUG("pd valid:%lld", pd->ref_count);
+
+	pt = pd->pt;
+	if (pt) {
+		phytium_npu_write_mmu_pt(pt, pt_entry, 0, PHYT_MMU_ENTRY_INVALID);
+		if (pt->valid > 0)
+			pt->valid--;
+
+		PRDEBUG("pt valid:%d", pt->valid);
+
+		if (pt->valid == 0 && pt->desc.cpu_addr) {
+			dma_free_coherent(pnmctx->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
+					  (void *)pt->desc.cpu_addr, pt->desc.phys);
+			pt->desc.cpu_addr = 0;
+			pt->desc.phys = 0;
+			pd->pt_page_addr[pd_entry] = 0;
+			PRDEBUG("**free only pt cpu address :%p", pt);
 		}
 	}
 
+	if (!pd->ref_count) {
+		kfree(pd->pt);
+		pd->pt = NULL;
+		kfree(pd);
+		mmu_pc->pd[pd_entry] = NULL;
+	}
+
+check_pc_empty:
 	if (!mmu_pc->ref_count) {
 		for (i = 0; i < mmu_pc->pd_ext.valid_pd; i++) {
-			dma_free_coherent(pnmctx->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
-					  (u64 *)mmu_pc->pd_ext.pd_desc[i]->cpu_addr,
-					   mmu_pc->pd_ext.pd_desc[i]->phys);
-			kfree(mmu_pc->pd_ext.pd_desc[i]);
-			mmu_pc->pd_ext.pd_desc[i] = NULL;
+			struct mmu_page_desc *ext = mmu_pc->pd_ext.pd_desc[i];
+
+			if (ext) {
+				if (ext->cpu_addr)
+					dma_free_coherent(pnmctx->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
+							  (void *)ext->cpu_addr, ext->phys);
+				kfree(ext);
+				mmu_pc->pd_ext.pd_desc[i] = NULL;
+			}
 		}
+		mmu_pc->pd_ext.valid_pd = 0;
 
-		dma_free_coherent(pnmctx->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
-				  (u64 *)mmu_pc->desc.cpu_addr, mmu_pc->desc.phys);
-
-		mmu_pc->desc.cpu_addr = 0;
-		mmu_pc->desc.phys = 0;
-		PRDEBUG("**free only pd :%p", mmu_pc->pd);
+		if (mmu_pc->desc.cpu_addr) {
+			dma_free_coherent(pnmctx->dev, PHYT_MMU_ALLOC_PAGE_SIZE,
+					  (void *)mmu_pc->desc.cpu_addr, mmu_pc->desc.phys);
+			mmu_pc->desc.cpu_addr = 0;
+			mmu_pc->desc.phys = 0;
+		}
 
 		kfree(mmu_pc->pd);
 		mmu_pc->pd = NULL;
@@ -552,18 +602,17 @@ static int phytium_npu_mmu_map_addr(struct phytium_npu_mmu_context *pnmctx,
 	struct npu_mmu_catalogue *mmu_pc = pnmctx->mctx->mmu_pc;
 	struct npu_mmu_pd *pd;
 	struct npu_mmu_pt *pt;
-	int ret, entry, pd_entry;
+	int entry, pd_entry;
 	u64 map_virt;
 
 	map_virt = pagenum * PHYT_MMU_ALLOC_PAGE_SIZE + virt;
-	ret = phytium_npu_prepare_mmu_source(pnmctx, mmu_pc, map_virt);
-	if (ret) {
-		pr_err("Err for preparing mmu source.");
-		return -EINVAL;
+	pd = phytium_npu_prepare_mmu_source(pnmctx, mmu_pc, map_virt);
+	if (IS_ERR(pd)) {
+		pr_err("Err for preparing mmu source: %ld\n", PTR_ERR(pd));
+		return PTR_ERR(pd);
 	}
 	entry = phytium_npu_get_mmu_pc_entry(map_virt);
 	pd_entry = phytium_npu_get_mmu_pd_entry(map_virt);
-	pd = mmu_pc->pd[pd_entry];
 	phytium_npu_write_mmu_pc(mmu_pc, entry, pd, PHYT_MMU_ENTRY_VALID);
 	mmu_pc->ref_count++;
 
