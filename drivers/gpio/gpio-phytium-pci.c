@@ -59,6 +59,10 @@ static int phytium_gpio_pci_probe(struct pci_dev *pdev, const struct pci_device_
 		goto out;
 	}
 
+	/* Mask interrupts while preserving enable and pending state. */
+	writel(GPIO_CLEAR_IRQ, gpio->regs + GPIO_INTMASK);
+	readl(gpio->regs + GPIO_INTMASK);
+
 	err = pci_enable_msi(pdev);
 	if (err < 0)
 		goto out;
@@ -74,9 +78,6 @@ static int phytium_gpio_pci_probe(struct pci_dev *pdev, const struct pci_device_
 
 	/* irq_chip support */
 	raw_spin_lock_init(&gpio->lock);
-
-	writel(0, gpio->regs + GPIO_INTEN);
-	writel(GPIO_CLEAR_IRQ, gpio->regs + GPIO_PORTA_EOI);
 
 	gpio->gc.base = -1;
 	gpio->gc.get_direction = phytium_gpio_get_direction;

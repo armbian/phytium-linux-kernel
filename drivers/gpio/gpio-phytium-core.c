@@ -286,9 +286,11 @@ void phytium_gpio_irq_enable(struct irq_data *d)
 	val |= BIT(irqd_to_hwirq(d));
 	writel(val, gpio->regs + GPIO_INTEN);
 
-	raw_spin_unlock_irqrestore(&gpio->lock, flags);
+	val = readl(gpio->regs + GPIO_INTMASK);
+	val &= ~BIT(irqd_to_hwirq(d));
+	writel(val, gpio->regs + GPIO_INTMASK);
 
-	gpiochip_disable_irq(gc, irqd_to_hwirq(d));
+	raw_spin_unlock_irqrestore(&gpio->lock, flags);
 }
 EXPORT_SYMBOL_GPL(phytium_gpio_irq_enable);
 
@@ -305,11 +307,17 @@ void phytium_gpio_irq_disable(struct irq_data *d)
 
 	raw_spin_lock_irqsave(&gpio->lock, flags);
 
+	val = readl(gpio->regs + GPIO_INTMASK);
+	val |= BIT(irqd_to_hwirq(d));
+	writel(val, gpio->regs + GPIO_INTMASK);
+
 	val = readl(gpio->regs + GPIO_INTEN);
 	val &= ~BIT(irqd_to_hwirq(d));
 	writel(val, gpio->regs + GPIO_INTEN);
 
 	raw_spin_unlock_irqrestore(&gpio->lock, flags);
+
+	gpiochip_disable_irq(gc, irqd_to_hwirq(d));
 }
 EXPORT_SYMBOL_GPL(phytium_gpio_irq_disable);
 

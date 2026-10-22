@@ -67,6 +67,10 @@ static int phytium_gpio_probe(struct platform_device *pdev)
 	if (IS_ERR(gpio->regs))
 		return PTR_ERR(gpio->regs);
 
+	/* Mask interrupts while preserving enable and pending state. */
+	writel(GPIO_CLEAR_IRQ, gpio->regs + GPIO_INTMASK);
+	readl(gpio->regs + GPIO_INTMASK);
+
 	if (!device_get_child_node_count(dev))
 		return -ENODEV;
 
@@ -96,9 +100,6 @@ static int phytium_gpio_probe(struct platform_device *pdev)
 
 	/* irq_chip support */
 	raw_spin_lock_init(&gpio->lock);
-
-	writel(0, gpio->regs + GPIO_INTEN);
-	writel(GPIO_CLEAR_IRQ, gpio->regs + GPIO_PORTA_EOI);
 
 	gpio->gc.base = -1;
 	gpio->gc.get_direction = phytium_gpio_get_direction;
