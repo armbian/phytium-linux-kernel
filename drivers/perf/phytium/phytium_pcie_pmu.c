@@ -1485,14 +1485,20 @@ static irqreturn_t phytium_pcie_pmu_overflow_handler(int irq, void *dev_id)
 	unsigned long *used_mask = pcie_pmu->pmu_events.used_mask;
 	int event_added = bitmap_weight(used_mask, pcie_pmu->cnts_num);
 
-	if (!event_added)
+	overflown = phytium_pcie_pmu_get_irq_flag(pcie_pmu);
+	if (!test_bit(pcie_pmu->irq_bit, &overflown))
 		return IRQ_NONE;
+
+	if (!event_added) {
+		phytium_pcie_pmu_init_ctrler(pcie_pmu);
+		pcie_pmu->ops->clear_all_counters(pcie_pmu);
+		return IRQ_HANDLED;
+	}
 
 	now_state = phytium_pcie_pmu_get_now_state(pcie_pmu);
 	if (now_state != PCIE_PMU_OVER_STATE)
 		return IRQ_NONE;
 
-	overflown = phytium_pcie_pmu_get_irq_flag(pcie_pmu);
 	stop_state = phytium_pcie_pmu_get_stop_state(pcie_pmu);
 
 	dev_dbg(pcie_pmu->dev, "%s, pcie_pmu->irq_bit=%d,overflown=%lu, stop_state=%lu, now_state=%lu, event_added=%u.\n",
