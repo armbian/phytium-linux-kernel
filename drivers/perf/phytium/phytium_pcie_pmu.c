@@ -31,7 +31,7 @@
 #undef pr_fmt
 #define pr_fmt(fmt) "phytium_pcie_pmu: " fmt
 
-#define PCIE_PERF_DRIVER_VERSION "1.4.3"
+#define PCIE_PERF_DRIVER_VERSION "1.4.4"
 
 #define PHYTIUM_PCIE_MAX_COUNTERS       112
 #define PHYTIUM_PCIE_V1_COUNTERS_NUM    18
@@ -757,7 +757,7 @@ static void phytium_pcie_pmu_v2_set_delay_threshold(struct phytium_pcie_pmu *pci
 
 	writel(thd0_val, pcie_pmu->base + PCIE_V2_PMU_TIME_RG_THD_0);
 	writel(thd1_val, pcie_pmu->base + PCIE_V2_PMU_TIME_RG_THD_1);
-	writel(thd1_val, pcie_pmu->base + PCIE_V2_PMU_TIME_RG_THD_2);
+	writel(thd2_val, pcie_pmu->base + PCIE_V2_PMU_TIME_RG_THD_2);
 }
 
 static void phytium_pcie_pmu_v2_reset_delay_threshold(struct phytium_pcie_pmu *pcie_pmu)
