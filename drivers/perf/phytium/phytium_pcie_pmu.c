@@ -1364,7 +1364,7 @@ static int phytium_pcie_pmu_event_init(struct perf_event *event)
 		return -EINVAL;
 	}
 
-	if ((event->attr.config & PHYTIUM_PCIE_EVENTS_MAX_MASK) > pcie_pmu->cnts_num)
+	if ((event->attr.config & PHYTIUM_PCIE_EVENTS_MAX_MASK) >= pcie_pmu->cnts_num)
 		return -EINVAL;
 
 	if (pcie_pmu->on_cpu == -1)
@@ -1643,7 +1643,7 @@ static int phytium_pcie_pmu_init_data(struct platform_device *pdev,
 	}
 	pcie_pmu->cfg_base =
 		devm_ioremap(&pdev->dev, csr->start, resource_size(csr));
-	if (IS_ERR(pcie_pmu->cfg_base)) {
+	if (!pcie_pmu->cfg_base) {
 		dev_err(&pdev->dev,
 			"ioremap failed for pcie_pmu csr resource\n");
 		return PTR_ERR(pcie_pmu->cfg_base);
@@ -1657,7 +1657,7 @@ static int phytium_pcie_pmu_init_data(struct platform_device *pdev,
 	}
 	pcie_pmu->irq_reg =
 		devm_ioremap(&pdev->dev, irqres->start, resource_size(irqres));
-	if (IS_ERR(pcie_pmu->irq_reg)) {
+	if (!pcie_pmu->irq_reg) {
 		dev_err(&pdev->dev,
 			"ioremap failed for pcie_pmu irq resource\n");
 		return PTR_ERR(pcie_pmu->irq_reg);
