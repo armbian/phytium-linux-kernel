@@ -235,6 +235,9 @@
 #define PCIE_PMU_PART_BIT       GENMASK(11, 8)
 #define PMU_CHANNEL_SEL_BIT     GENMASK(2, 0)
 
+#define PCIEV1P0_PMU012_CLK_EN_BIT	0xF
+#define PCIEV1P5_PMU012_CLK_EN_BIT	0xF
+#define PCIEV1P5_PMU3_CLK_EN_BIT	0x1
 #define PCIEV2_PMU_CLK_EN_BIT	BIT(0)
 #define PCIE_EVENT_AW_THD_ENBIT	BIT(0)
 #define PCIE_EVENT_AR_THD_ENBIT	BIT(1)
@@ -1168,6 +1171,22 @@ static void phytium_pcie_pmu_v1_disable_clk(struct phytium_pcie_pmu *pcie_pmu)
 	writel(val, pcie_pmu->cfg_base);
 }
 
+static void phytium_pcie_pmu_init_ctrler(struct phytium_pcie_pmu *pcie_pmu)
+{
+	switch (pcie_pmu->ver) {
+	case PCIEA_V1P0:
+		if (pcie_pmu->pmu_id == 1)
+			writel(0x1, pcie_pmu->cfg_base + 0xc);
+		break;
+	case PCIEA_V1P5:
+		if (pcie_pmu->pmu_id == 2)
+			writel(0x2, pcie_pmu->cfg_base + 0x170);
+		break;
+	default:
+		break;
+	}
+}
+
 static void phytium_pcie_pmu_v2_enable_clk(struct phytium_pcie_pmu *pcie_pmu)
 {
 	u32 val;
@@ -1580,6 +1599,7 @@ static int phytium_pcie_pmu_init_irq(struct phytium_pcie_pmu *pcie_pmu,
 		return irq;
 
 	pcie_pmu->ops->enable_clk(pcie_pmu);
+	phytium_pcie_pmu_init_ctrler(pcie_pmu);
 	pcie_pmu->ops->reset_pmu(pcie_pmu);
 
 	ret = devm_request_irq(&pdev->dev, irq,
@@ -1656,22 +1676,7 @@ static int phytium_pcie_pmu_init_data(struct platform_device *pdev,
 	if (pcie_pmu->ver == PCIEA_V1P0) {
 		pcie_pmu->cnts_num = PHYTIUM_PCIE_V1_COUNTERS_NUM;
 		pcie_pmu->ops = &phytium_pcie_pmu_v1_ops;
-
-		switch (pcie_pmu->pmu_id) {
-		case 0:
-			pcie_pmu->clk_bits = 0x1;
-			break;
-		case 1:
-			pcie_pmu->clk_bits = 0xe;
-			break;
-		case 2:
-			pcie_pmu->clk_bits = 0xf;
-			break;
-		default:
-			dev_err(&pdev->dev, "Unsupported pmu id:%d!\n", pcie_pmu->pmu_id);
-			break;
-		}
-
+		pcie_pmu->clk_bits = PCIEV1P0_PMU012_CLK_EN_BIT;
 		pcie_pmu->irq_bit = pcie_pmu->pmu_id + 4;
 	} else if (pcie_pmu->ver == PCIEA_V1P5) {
 		pcie_pmu->cnts_num = PHYTIUM_PCIE_V1_COUNTERS_NUM;
@@ -1684,18 +1689,16 @@ static int phytium_pcie_pmu_init_data(struct platform_device *pdev,
 
 		switch (pcie_pmu->pmu_id) {
 		case 0:
-		case 3:
-			pcie_pmu->clk_bits = 0x1;
-			break;
 		case 1:
-			pcie_pmu->clk_bits = 0x2;
-			break;
 		case 2:
-			pcie_pmu->clk_bits = 0xc;
+			pcie_pmu->clk_bits = PCIEV1P5_PMU012_CLK_EN_BIT;
+			break;
+		case 3:
+			pcie_pmu->clk_bits = PCIEV1P5_PMU3_CLK_EN_BIT;
 			break;
 		default:
 			dev_err(&pdev->dev, "Unsupported pmu id:%d!\n", pcie_pmu->pmu_id);
-			break;
+			return -EINVAL;
 		}
 		pcie_pmu->irq_bit = pcie_pmu->pcie_id * 4 + pcie_pmu->pmu_id + 16;
 	} else {
@@ -1719,6 +1722,10 @@ static int phytium_pcie_pmu_dev_probe(struct platform_device *pdev,
 {
 	int ret;
 
+	pcie_pmu->dev = &pdev->dev;
+	pcie_pmu->on_cpu = -1;
+	pcie_pmu->ctrler_id = -1;
+
 	ret = phytium_pcie_pmu_init_data(pdev, pcie_pmu);
 	if (ret)
 		return ret;
@@ -1726,9 +1733,6 @@ static int phytium_pcie_pmu_dev_probe(struct platform_device *pdev,
 	ret = phytium_pcie_pmu_init_irq(pcie_pmu, pdev);
 	if (ret)
 		return ret;
-	pcie_pmu->dev = &pdev->dev;
-	pcie_pmu->on_cpu = -1;
-	pcie_pmu->ctrler_id = -1;
 
 	return 0;
 }
