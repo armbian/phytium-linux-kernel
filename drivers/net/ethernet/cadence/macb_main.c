@@ -1013,7 +1013,7 @@ static void gem_shuffle_rx_one_ring(struct macb_queue *queue)
 		queue->rx_skbuff[curr] = tmp_skb;
 	}
 	queue->rx_tail = 0;
-	queue->rx_prepared_head = bp->rx_buffer_size - 1;
+	queue->rx_prepared_head = ring_size - 1;
 	/* Make descriptor updates visible to hardware */
 	wmb();
 	return;
