@@ -724,6 +724,12 @@ int phytium_npu_mmu_unmap(struct phytium_npu_dev *npu, struct phytium_npu_sessio
 {
 	struct npu_mctx_map *ncmap;
 
+	if ((npu->activated_stream && npu->activated_stream->session == sess) ||
+	    (npu->queued_stream && npu->queued_stream->session == sess)) {
+		dev_err(npu->dev, "Cannot unmap memory while stream is active or queued\n");
+		return -EBUSY;
+	}
+
 	pr_debug("%s, unmap buf fd:%d", __func__, usr_unmmap->fd);
 	ncmap = phytium_npu_find_mmu_ctx_map(sess, usr_unmmap->fd);
 	if (!ncmap)	{

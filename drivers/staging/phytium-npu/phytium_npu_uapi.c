@@ -231,9 +231,9 @@ static int phytium_npu_mm_delete_stream(struct phytium_npu_dev *npu,
 	if (ret)
 		return ret;
 
-	phytium_npu_delete_stream(npu, sess, dstream);
+	ret = phytium_npu_delete_stream(npu, sess, dstream);
 	mutex_unlock(&npu->mutex_lock);
-	return 0;
+	return ret;
 }
 
 static int phytium_npu_mm_sync_buf(struct phytium_npu_dev *npu,
@@ -279,10 +279,10 @@ static int phytium_npu_mm_unmap(struct phytium_npu_dev *npu,
 	if (ret)
 		return ret;
 
-	phytium_npu_mmu_unmap(npu, sess, &usr_unmap);
+	ret = phytium_npu_mmu_unmap(npu, sess, &usr_unmap);
 	pr_debug("------unmap done");
 	mutex_unlock(&npu->mutex_lock);
-	return 0;
+	return ret;
 }
 
 static int phytium_npu_mm_import(struct phytium_npu_dev *npu,

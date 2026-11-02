@@ -58,20 +58,86 @@ int phytium_npu_session_init(struct phytium_npu_dev *npu, struct phytium_npu_ses
 	return 0;
 }
 
+static void phytium_npu_drain_session_streams(struct phytium_npu_session *session)
+{
+	struct phytium_npu_stream *nstream, *tmp_stream;
+	struct npu_user_stream_rsp *rsp, *tmp_rsp;
+
+	list_for_each_entry_safe(nstream, tmp_stream, &session->stream_list,
+				 stream_list_entry) {
+		list_del(&nstream->stream_list_entry);
+		kfree(nstream);
+	}
+
+	list_for_each_entry_safe(rsp, tmp_rsp, &session->response_list,
+				 stream_rsp_list_entry) {
+		list_del(&rsp->stream_rsp_list_entry);
+		kfree(rsp);
+	}
+}
+
 int phytium_npu_session_release(struct phytium_npu_dev *npu, struct phytium_npu_session *session)
 {
 	struct phytium_npu_session *curr, *next;
+	bool need_reset = false;
 
 	if (!npu || !session)
 		return -EINVAL;
+
+	/* Detach stream references owned by this session */
+	if (npu->activated_stream && npu->activated_stream->session == session) {
+		dev_warn(npu->dev, "Removing session while stream is active in HW\n");
+		npu->activated_stream->stream_status = NPU_STREAM_NONE;
+		npu->activated_stream->infer_status = NPU_STREAM_INFER_DONE;
+		npu->activated_stream = NULL;
+		need_reset = true;
+	}
+
+	if (npu->queued_stream && npu->queued_stream->session == session) {
+		dev_warn(npu->dev, "Removing session while stream is queued\n");
+		npu->queued_stream->stream_status = NPU_STREAM_NONE;
+		npu->queued_stream->infer_status = NPU_STREAM_INFER_DONE;
+		npu->queued_stream = NULL;
+	}
+
+	/*
+	 * If the hardware is actively running a stream of this session,
+	 * reset the engine to terminate DMA and restore preload ready state.
+	 */
+	if (need_reset) {
+		phytium_npu_config_event(npu, 0, 0);
+		phytium_npu_hw_reset_self(npu);
+		phytium_npu_config_preload(npu);
+
+		/*
+		 * If another session's queued stream was armed in HW, its
+		 * registers were lost during reset. Revert it to unqueued
+		 * state and move its session to the head to reschedule.
+		 */
+		if (npu->queued_stream) {
+			struct phytium_npu_session *q_sess = npu->queued_stream->session;
+
+			npu->queued_stream->stream_status = NPU_STREAM_NONE;
+			npu->queued_stream->infer_status = NPU_STREAM_INFER_NONE;
+			npu->queued_stream = NULL;
+			if (q_sess)
+				phytium_npu_change_schedule_session(q_sess, npu, FALSE);
+		}
+	}
+
+	/* Drain pending streams and responses to prevent leaks */
+	phytium_npu_drain_session_streams(session);
+
 	phytium_npu_debugfs_session_remove(session);
+
 	phytium_npu_release_mmu_context(npu, session);
+
 	list_for_each_entry_safe(curr, next, &npu->sessions_list, sess_list_entry) {
 		if (curr == session) {
 			list_del(&curr->sess_list_entry);
 			list_del(&curr->sched_list_entry);
 			npu->sessions_count--;
-			pr_debug("release session :%p", session);
+			pr_debug("release session :%p\n", session);
 			devm_kfree(npu->dev, curr);
 			break;
 		}

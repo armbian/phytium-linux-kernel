@@ -225,6 +225,16 @@ int phytium_npu_delete_stream(struct phytium_npu_dev *npu, struct phytium_npu_se
 	int stream_id = stream->stream_id & stream->stream_id_mask;
 
 	nesstream = phytium_npu_find_session_stream(sess, stream_id);
+	if (!nesstream) {
+		pr_debug("Stream %d not found in session %d\n", stream_id, sess->id);
+		return -ENOENT;
+	}
+
+	if (nesstream == npu->activated_stream || nesstream == npu->queued_stream) {
+		dev_warn(npu->dev, "Stream %d is active in HW or queued, cannot delete\n", stream_id);
+		return -EBUSY;
+	}
+
 	nustream_rsp = phytium_npu_find_session_stream_rsp(sess, stream_id);
 
 	if (stream->is_res)	{
@@ -244,17 +254,16 @@ int phytium_npu_delete_stream(struct phytium_npu_dev *npu, struct phytium_npu_se
 		pr_debug("delete stream will response a new msg,%s", __func__);
 	}
 
-	if (nesstream) {
-		list_del(&nesstream->stream_list_entry);
-		if (nesstream->rsp)	{
-			if (nustream_rsp)
-				list_del(&nustream_rsp->stream_rsp_list_entry);
-			kfree(nesstream->rsp);
-		}
-		kfree(nesstream);
-		nesstream = NULL;
-		pr_debug("delete the stream :%d,%s", stream_id, __func__);
+
+	list_del(&nesstream->stream_list_entry);
+	if (nesstream->rsp)	{
+		if (nustream_rsp)
+			list_del(&nustream_rsp->stream_rsp_list_entry);
+		kfree(nesstream->rsp);
 	}
+	kfree(nesstream);
+	nesstream = NULL;
+	pr_debug("delete the stream :%d,%s", stream_id, __func__);
 
 	return 0;
 }

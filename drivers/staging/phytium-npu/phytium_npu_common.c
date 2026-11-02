@@ -706,6 +706,7 @@ int phytium_npu_handle_thread_irq(struct device *dev)
 						err_flag);
 			phytium_npu_update_activated_stream_4_err_mmu(npu_dev);
 			phytium_npu_schedule_suspend(npu_dev, NPU_AUTO_SUSPEND_TIMEOUT);
+			goto schedule_stream;
 		}
 	}
 
