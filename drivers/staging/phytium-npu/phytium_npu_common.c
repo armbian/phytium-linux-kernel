@@ -272,7 +272,7 @@ void phytium_npu_try_resume_work(struct phytium_npu_dev *npudev)
 {
 	dev_dbg(npudev->dev, "%s: resume npu!\n", __func__);
 	if (npudev->power_status == NPU_STATE_ON) {
-		if (cancel_delayed_work_sync(&npudev->rt_delay_work))
+		if (cancel_delayed_work(&npudev->rt_delay_work))
 			pr_debug("cancel_delay_work success");
 		else
 			pr_debug("cancel delay work failed");
