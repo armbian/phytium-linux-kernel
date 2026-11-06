@@ -127,11 +127,11 @@ static void phyt_msg_insert(struct phytium_uart_port *pup, struct msg *msg)
 	while (tx_ring_buffer_is_full(pup))
 		cpu_relax();
 	if (pup->use_ddr == true)
-		memcpy(pup->shmem_base + DDR_TX_MSG_SIZE * tx_tail,
-			msg, DDR_TX_MSG_SIZE);
+		memcpy_toio(pup->shmem_base + DDR_TX_MSG_SIZE * tx_tail,
+			    msg, DDR_TX_MSG_SIZE);
 	else
-		memcpy(pup->shmem_base + TX_MSG_SIZE * tx_tail,
-			msg, sizeof(struct msg));
+		memcpy_toio(pup->shmem_base + TX_MSG_SIZE * tx_tail,
+			    msg, TX_MSG_SIZE);
 
 	/* updata tx tail pointer */
 	tx_tail = (tx_tail + 1) % TX_BUFFER_SIZE;
