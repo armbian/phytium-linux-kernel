@@ -80,7 +80,7 @@ struct npu_mmu_pt {
 struct npu_mmu_pd {
 	struct npu_mmu_catalogue *mpc;
 	struct mmu_page_desc desc;
-	struct npu_mmu_pt *pt;
+	struct npu_mmu_pt **pt;
 	u64 pt_page_addr[512];
 	u32 ref_count;
 };
