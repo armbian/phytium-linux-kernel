@@ -66,31 +66,25 @@ struct mmu_page_desc {
 	u64 npu_addr_base;
 };
 
-struct pd_ext_info {
-	u32 valid_pd;
-	struct mmu_page_desc *pd_desc[512];
-};
-
 struct npu_mmu_pt {
 	struct npu_mmu_pd *mpd;
 	struct mmu_page_desc desc;
-	u32 valid;
+	struct list_head pt_link;
 };
 
 struct npu_mmu_pd {
 	struct npu_mmu_catalogue *mpc;
 	struct mmu_page_desc desc;
 	struct npu_mmu_pt **pt;
-	u64 pt_page_addr[512];
-	u32 ref_count;
+	struct list_head pd_link;
 };
 
 struct npu_mmu_catalogue {
 	struct npu_mmu_ctx *mctx;
 	struct npu_mmu_pd **pd;
 	struct mmu_page_desc desc;
-	struct pd_ext_info pd_ext;
-	u32 ref_count;
+	struct list_head pd_list;
+	struct list_head pt_list;
 };
 
 struct npu_mctx_map {
