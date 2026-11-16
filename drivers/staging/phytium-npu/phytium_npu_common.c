@@ -652,11 +652,12 @@ EXPORT_SYMBOL(phytium_npu_handle_irq);
 int phytium_npu_handle_thread_irq(struct device *dev)
 {
 	struct phytium_npu_dev *npu_dev = dev_get_drvdata(dev);
-	struct phytium_npu_stream *nstream = npu_dev->activated_stream;
+	struct phytium_npu_stream *nstream;
 	int err = 0, err_flag = 0, status;
 	unsigned long flags;
 
 	mutex_lock(&npu_dev->mutex_lock);
+	nstream = npu_dev->activated_stream;
 	spin_lock_irqsave(&npu_dev->spin_irq_lock, flags);
 	status = npu_dev->irq_status;
 	spin_unlock_irqrestore(&npu_dev->spin_irq_lock, flags);
