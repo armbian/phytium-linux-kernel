@@ -25,6 +25,12 @@
 #include <linux/acpi.h>
 #include "spi-phytium.h"
 
+static unsigned int poll_mode_thresh;
+module_param(poll_mode_thresh, uint, 0644);
+MODULE_PARM_DESC(poll_mode_thresh,
+	"Automatically use poll mode when transfer length is below this "
+	"threshold (in bytes). Default 0 (disabled).");
+
 struct phytium_spi_chip {
 	u8 poll_mode;
 	u8 type;
@@ -229,6 +235,7 @@ static int phytium_spi_transfer_one(struct spi_master *master,
 	u16 clk_div;
 	u32 cr0;
 	int ret = 0;
+	bool use_poll;
 
 	fts->dma_mapped = 0;
 	fts->tx = (void *)transfer->tx_buf;
@@ -290,7 +297,10 @@ static int phytium_spi_transfer_one(struct spi_master *master,
 			return ret;
 	}
 	/* interrupt transfer mode setup */
-	if (!chip->poll_mode && !fts->dma_mapped) {
+	use_poll = chip->poll_mode ||
+		(poll_mode_thresh && transfer->len <= poll_mode_thresh);
+
+	if (!use_poll && !fts->dma_mapped) {
 		txlevel = min_t(u16, fts->fifo_len / 2, fts->len / fts->n_bytes);
 		phytium_writel(fts, TXFLTR, txlevel);
 
@@ -306,7 +316,7 @@ static int phytium_spi_transfer_one(struct spi_master *master,
 	if (fts->dma_mapped)
 		return fts->dma_ops->dma_transfer(fts, transfer);
 
-	if (chip->poll_mode)
+	if (use_poll)
 		return poll_transfer(fts);
 
 	return 1;
