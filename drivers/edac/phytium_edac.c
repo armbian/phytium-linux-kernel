@@ -492,6 +492,11 @@ static ssize_t phytium_edac_inject_ctrl_write(struct file *filp,
 	char *p_str = str;
 	char *tmp = NULL;
 
+	if (!edac->num_err_group) {
+		dev_err(edac->dev, "no RAS error group\n");
+		goto out;
+	}
+
 	if (size > 255) {
 		ret = -EFAULT;
 		goto out;
@@ -507,8 +512,11 @@ static ssize_t phytium_edac_inject_ctrl_write(struct file *filp,
 	str[size] = '\0';
 
 	tmp = strsep(&p_str, ",");
-	if (!tmp)
+	if (!tmp || !p_str) {
+		dev_err(edac->dev,
+			"invalid parameters, expect <group>,<error_id>\n");
 		goto out;
+	}
 
 	res = kstrtouint(tmp, 0, &error_group);
 	if (res || error_group >= edac->num_err_group) {
@@ -555,6 +563,13 @@ static void phytium_edac_create_debugfs_nodes(struct phytium_edac *edac)
 {
 	if (!IS_ENABLED(CONFIG_EDAC_DEBUG) || !edac->dfs) {
 		dev_info(edac->dev, "edac debug is disable");
+		return;
+	}
+
+	/* error injection is only available when RAS error groups exist */
+	if (!edac->num_err_group) {
+		dev_info(edac->dev,
+			 "no RAS error group, error injection disabled\n");
 		return;
 	}
 
