@@ -32,6 +32,7 @@ properties:
     description:
       A list of memory regions for the RAS register sets, one region per RAS
       feature listed in "reg-names".
+    minItems: 1
     maxItems: 8
 
   reg-names:
@@ -40,6 +41,7 @@ properties:
       error decoding and handling used for the matching register region.
       Platforms without RAS features (EDAC only monitors the memory
       controller) omit both "reg" and this property.
+    minItems: 1
     maxItems: 8
     items:
       enum:
@@ -55,10 +57,10 @@ properties:
   interrupts:
     description:
       The interrupt lines from RAS.
+    minItems: 1
     maxItems: 8
 
-  ranges:
-    type: boolean
+  ranges: true
 
   "#address-cells":
     const: 2
@@ -67,7 +69,7 @@ properties:
     const: 2
 
 patternProperties:
-  "memory-controller":
+  '^memory-controller(@[0-9a-f]+)?$':
     type: object
     description:
       Represents a memory controller instance that is managed by the main EDAC
@@ -83,11 +85,13 @@ patternProperties:
 
       memory-controller:
         description: The ID of this memory controller.
+        $ref: /schemas/types.yaml#/definitions/uint32
 
       phytium,mc-version:
         description: |
           DDR memory controller register layout version implemented by this
           memory controller.
+        $ref: /schemas/types.yaml#/definitions/uint32
         enum: [1, 2]
 
     required:
@@ -114,6 +118,8 @@ additionalProperties: false
 
 examples:
   - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
     edac: edac@32b28000 {
       compatible = "phytium,edac";
       ranges;
@@ -127,7 +133,7 @@ examples:
       #address-cells = <2>;
       #size-cells = <2>;
 
-      memory_controller@32b33000 {
+      memory-controller@32b33000 {
         compatible = "phytium,edac-mc";
         reg = <0x0 0x32b33000 0x0 0x1000>;
         memory-controller = <0>;
