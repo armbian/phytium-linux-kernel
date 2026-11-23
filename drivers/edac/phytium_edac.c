@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Phytium Pe220x EDAC (error detection and correction)
+ * Phytium SoC EDAC (error detection and correction)
  *
  * Copyright (c) 2019-2023, Phytium Technology Co., Ltd.
  */
@@ -35,9 +35,6 @@
 
 #define CORRECTED_ERROR			0
 #define UNCORRECTED_ERROR		1
-
-#define PE220X_IGNORE_ERR_ID_MIN	40
-#define PE220X_IGNORE_ERR_ID_MAX	43
 
 #define PE220X_ECC_ERR_ID_MIN		23
 #define PE220X_ECC_ERR_ID_MAX		24
@@ -88,12 +85,13 @@
 #define MC_REG_VERSION_1	1
 #define MC_REG_VERSION_2	2
 
-#define EDAC_DRIVER_VERSION "1.1.5"
+#define EDAC_DRIVER_VERSION "1.2.0"
 
 struct ras_error_info {
 	u32 index;
 	u32 error_type;
 	const char *error_str;
+	bool ignore;
 };
 
 struct phytium_edac_mc_ctx {
@@ -103,17 +101,35 @@ struct phytium_edac_mc_ctx {
 	struct phytium_edac *edac;
 	void __iomem *reg_base;
 	u32 channel_id;
+	u32 mc_version;
+	void (*check)(struct mem_ctl_info *mci);
+};
+
+/*
+ * One RAS register block. The error bit decoding and the platform specific
+ * handling of some error ids are described by a feature, so any combination
+ * of RAS blocks can be supported without driver changes.
+ */
+struct phytium_edac_ras_feature {
+	const char *name;
+	const struct ras_error_info *errors;
+	unsigned int num_errors;
+	int ecc_id_min;		/* error ids that also read out DDR ECC state */
+	int ecc_id_max;
+};
+
+struct phytium_edac_ras_group {
+	const struct phytium_edac_ras_feature *feature;
+	void __iomem *base;
 };
 
 struct phytium_edac {
 	struct device *dev;
-	void __iomem **ras_base;
+	struct phytium_edac_ras_group *groups;
+	int num_err_group;
 	struct dentry *dfs;
 	struct edac_device_ctl_info *edac_dev;
-	int num_err_group;
-	const struct ras_error_info **error_info;
 	struct list_head mc_list;
-	int mc_reg_version;
 };
 
 /* error severity definition */
@@ -166,10 +182,10 @@ static const struct ras_error_info pe220x_ras_soc_error[] = {
 	{ 37, UNCORRECTED_ERROR, "nINTERRIRQ_clust1" },
 	{ 38, UNCORRECTED_ERROR, "nEXTERRIRQ_clust2" },
 	{ 39, UNCORRECTED_ERROR, "nINTERRIRQ_clust2" },
-	{ 40, UNCORRECTED_ERROR, "ras_err_amu0" },
-	{ 41, UNCORRECTED_ERROR, "ras_err_amu1" },
-	{ 42, UNCORRECTED_ERROR, "ras_err_ame0" },
-	{ 43, UNCORRECTED_ERROR, "ras_err_ame1" },
+	{ 40, UNCORRECTED_ERROR, "ras_err_amu0", true },
+	{ 41, UNCORRECTED_ERROR, "ras_err_amu1", true },
+	{ 42, UNCORRECTED_ERROR, "ras_err_ame0", true },
+	{ 43, UNCORRECTED_ERROR, "ras_err_ame1", true },
 };
 
 /* pcie controller error record */
@@ -355,28 +371,95 @@ static const struct ras_error_info pd2208_ras_peu_base_err[] = {
 	{13, UNCORRECTED_ERROR, "mac1_asf_fatal_int"},
 };
 
-static const struct ras_error_info *pe220x_ras_error[] = {
-	pe220x_ras_soc_error,
-	pe220x_ras_peu_psu_error,
-	pe220x_ras_peu_error,
+#define RAS_ID_NONE		(-1)
+
+#define PHYTIUM_RAS_FEATURE(_name, _errors, _ecc_min, _ecc_max)		\
+	{								\
+		.name = (_name),					\
+		.errors = (_errors),					\
+		.num_errors = ARRAY_SIZE(_errors),			\
+		.ecc_id_min = (_ecc_min),				\
+		.ecc_id_max = (_ecc_max),				\
+	}
+
+/* PE220x RAS features */
+static const struct phytium_edac_ras_feature pe220x_soc_ras_feature =
+	PHYTIUM_RAS_FEATURE("pe220x-soc-ras", pe220x_ras_soc_error,
+			    PE220X_ECC_ERR_ID_MIN, PE220X_ECC_ERR_ID_MAX);
+
+static const struct phytium_edac_ras_feature pe220x_peu_psu_ras_feature =
+	PHYTIUM_RAS_FEATURE("pe220x-peu-psu-ras", pe220x_ras_peu_psu_error,
+			    RAS_ID_NONE, RAS_ID_NONE);
+
+static const struct phytium_edac_ras_feature pe220x_peu_ras_feature =
+	PHYTIUM_RAS_FEATURE("pe220x-peu-ras", pe220x_ras_peu_error,
+			    RAS_ID_NONE, RAS_ID_NONE);
+
+/* PD2208 RAS features */
+static const struct phytium_edac_ras_feature pd2208_soc_ras_feature =
+	PHYTIUM_RAS_FEATURE("pd2208-soc-ras", pd2208_ras_err,
+			    PD2208_ECC_ERR_ID_MIN, PD2208_ECC_ERR_ID_MAX);
+
+static const struct phytium_edac_ras_feature pd2208_sram_ras_feature =
+	PHYTIUM_RAS_FEATURE("pd2208-sram-ras", pd2208_ras_sram_err,
+			    RAS_ID_NONE, RAS_ID_NONE);
+
+static const struct phytium_edac_ras_feature pd2208_peu_sram0_ras_feature =
+	PHYTIUM_RAS_FEATURE("pd2208-peu-sram0-ras", pd2208_ras_peu_sram0_err,
+			    RAS_ID_NONE, RAS_ID_NONE);
+
+static const struct phytium_edac_ras_feature pd2208_peu_sram1_ras_feature =
+	PHYTIUM_RAS_FEATURE("pd2208-peu-sram1-ras", pd2208_ras_peu_sram1_err,
+			    RAS_ID_NONE, RAS_ID_NONE);
+
+static const struct phytium_edac_ras_feature pd2208_peu_base_ras_feature =
+	PHYTIUM_RAS_FEATURE("pd2208-peu-base-ras", pd2208_ras_peu_base_err,
+			    RAS_ID_NONE, RAS_ID_NONE);
+
+static const struct phytium_edac_ras_feature *const phytium_edac_ras_features[] = {
+	&pe220x_soc_ras_feature,
+	&pe220x_peu_psu_ras_feature,
+	&pe220x_peu_ras_feature,
+	&pd2208_soc_ras_feature,
+	&pd2208_sram_ras_feature,
+	&pd2208_peu_sram0_ras_feature,
+	&pd2208_peu_sram1_ras_feature,
+	&pd2208_peu_base_ras_feature,
 };
 
-static const struct ras_error_info *pd2208_ras_error[] = {
-	pd2208_ras_err,
-	pd2208_ras_sram_err,
-	pd2208_ras_peu_sram0_err,
-	pd2208_ras_peu_sram1_err,
-	pd2208_ras_peu_base_err,
-};
+static const struct phytium_edac_ras_feature *
+phytium_edac_find_ras_feature(const char *name)
+{
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(phytium_edac_ras_features); i++)
+		if (!strcmp(phytium_edac_ras_features[i]->name, name))
+			return phytium_edac_ras_features[i];
+
+	return NULL;
+}
 
 static inline unsigned int get_error_num(const struct phytium_edac *edac,
 								int err_group)
 {
-	unsigned int error_num = 0;
+	const struct phytium_edac_ras_feature *feature =
+					edac->groups[err_group].feature;
+	unsigned int error_num;
 
-	error_num = readl(edac->ras_base[err_group] + ERR_DEVID);
+	error_num = readl(edac->groups[err_group].base + ERR_DEVID);
+	if (error_num > feature->num_errors) {
+		dev_warn_once(edac->dev,
+			      "RAS feature %s reports %u errors, only %u known\n",
+			      feature->name, error_num, feature->num_errors);
+		error_num = feature->num_errors;
+	}
 
 	return error_num;
+}
+
+static inline bool ras_id_in_range(int id, int min, int max)
+{
+	return min >= 0 && id >= min && id <= max;
 }
 
 static inline void phytium_ras_setup(const struct phytium_edac *edac)
@@ -388,9 +471,9 @@ static inline void phytium_ras_setup(const struct phytium_edac *edac)
 	 * enable error report and generate interrupt for corrected error event
 	 */
 	for (i = 0; i < edac->num_err_group; i++) {
-		val = readq(edac->ras_base[i] + ERR_CTLR(0));
+		val = readq(edac->groups[i].base + ERR_CTLR(0));
 		val |= CTLR_ED | CTLR_UI | CTLR_CFI;
-		writeq(val, edac->ras_base[i] + ERR_CTLR(0));
+		writeq(val, edac->groups[i].base + ERR_CTLR(0));
 	}
 }
 
@@ -404,6 +487,7 @@ static ssize_t phytium_edac_inject_ctrl_write(struct file *filp,
 	unsigned int error_id = 0;
 	unsigned int error_num = 0;
 	struct phytium_edac *edac = filp->private_data;
+	const struct phytium_edac_ras_feature *feature;
 	char str[256];
 	char *p_str = str;
 	char *tmp = NULL;
@@ -447,13 +531,13 @@ static ssize_t phytium_edac_inject_ctrl_write(struct file *filp,
 	dev_dbg(edac->dev, "inject group: %d, error_id: %d\n",
 			error_group, error_id);
 
-	if (edac->error_info[error_group][error_id].error_type
-			== CORRECTED_ERROR) {
+	feature = edac->groups[error_group].feature;
+	if (feature->errors[error_id].error_type == CORRECTED_ERROR) {
 		writeq(MISC0_CEC(0xFF),
-			edac->ras_base[error_group] + ERR_MISC0(error_id));
+			edac->groups[error_group].base + ERR_MISC0(error_id));
 	}
 
-	writel(error_id, edac->ras_base[error_group] + ERR_INJECT);
+	writel(error_id, edac->groups[error_group].base + ERR_INJECT);
 
 out:
 	return ret;
@@ -541,7 +625,7 @@ static int get_error_id(struct phytium_edac *edac, int *error_id,
 	/* Iterate over the ras node to check error status */
 	for (i = 0; i < edac->num_err_group; i++) {
 		error_num = get_error_num(edac, i);
-		error_bit = readq(edac->ras_base[i] + ERR_GSR);
+		error_bit = readq(edac->groups[i].base + ERR_GSR);
 		for (err_id = 0; err_id < error_num; err_id++) {
 			if (!(error_bit & BIT(err_id)))
 				continue;
@@ -684,52 +768,44 @@ static void phytium_edac_mc_check_ver2(struct mem_ctl_info *mci)
 static void phytium_edac_error_report(struct phytium_edac *edac,
 				const int error_id, const int error_group)
 {
+	const struct phytium_edac_ras_group *group = &edac->groups[error_group];
+	const struct phytium_edac_ras_feature *feature = group->feature;
+	const struct ras_error_info *err_info = &feature->errors[error_id];
 	struct phytium_edac_mc_ctx *ctx = NULL;
-	const struct ras_error_info *err_info =
-		edac->error_info[error_group];
 
-	/* ignore pe220x soc_err id 40~43 */
-	if ((err_info == pe220x_ras_soc_error) &&
-	    (error_id >= PE220X_IGNORE_ERR_ID_MIN) &&
-	    (error_id <= PE220X_IGNORE_ERR_ID_MAX))
+	/* error ids that are masked by the platform */
+	if (err_info->ignore)
 		return;
 
-	/* ecc error report */
-	if ((err_info == pe220x_ras_soc_error) &&
-	     (error_id >= PE220X_ECC_ERR_ID_MIN) &&
-	     (error_id <= PE220X_ECC_ERR_ID_MAX)) {
-		list_for_each_entry(ctx, &edac->mc_list , next)
-			phytium_edac_mc_check_ver2(ctx->mci);
+	/* error ids that also report the DDR ECC state */
+	if (ras_id_in_range(error_id, feature->ecc_id_min,
+			    feature->ecc_id_max)) {
+		list_for_each_entry(ctx, &edac->mc_list, next)
+			if (ctx->check)
+				ctx->check(ctx->mci);
 	}
 
-	if ((err_info == pd2208_ras_err) &&
-	     (error_id >= PD2208_ECC_ERR_ID_MIN) &&
-	     (error_id <= PD2208_ECC_ERR_ID_MAX)) {
-		list_for_each_entry(ctx, &edac->mc_list , next)
-			phytium_edac_mc_check_ver2(ctx->mci);
-	}
-
-	if (err_info[error_id].error_type == UNCORRECTED_ERROR) {
+	if (err_info->error_type == UNCORRECTED_ERROR) {
 		edac_printk(KERN_ERR, EDAC_MOD_STR, "uncorrected error: %s\n",
-			err_info[error_id].error_str);
+			err_info->error_str);
 		edac_device_handle_ue(edac->edac_dev, 0, 0,
-				err_info[error_id].error_str);
+				err_info->error_str);
 		/* Report the error via the trace interface */
 		if (IS_ENABLED(CONFIG_RAS))
 			trace_non_standard_event(&NULL_GUID, &NULL_GUID,
 					EDAC_MOD_STR, SEV_RECOVERABLE,
-					err_info[error_id].error_str,
-					strlen(err_info[error_id].error_str));
+					err_info->error_str,
+					strlen(err_info->error_str));
 	} else {
 		edac_printk(KERN_WARNING, EDAC_MOD_STR, "corrected error: %s\n",
-			err_info[error_id].error_str);
+			err_info->error_str);
 		edac_device_handle_ce(edac->edac_dev, 0, 0,
-				err_info[error_id].error_str);
+				err_info->error_str);
 		if (IS_ENABLED(CONFIG_RAS))
 			trace_non_standard_event(&NULL_GUID, &NULL_GUID,
 					EDAC_MOD_STR, SEV_CORRECTED,
-					err_info[error_id].error_str,
-					strlen(err_info[error_id].error_str));
+					err_info->error_str,
+					strlen(err_info->error_str));
 	}
 }
 
@@ -740,9 +816,9 @@ static void phytium_edac_error_report(struct phytium_edac *edac,
 static void phytium_edac_clear_error_status(struct phytium_edac *edac,
 				const int error_id, const int error_group)
 {
-	writeq(MISC0_CEC(0XFE), edac->ras_base[error_group] +
+	writeq(MISC0_CEC(0XFE), edac->groups[error_group].base +
 			ERR_MISC0(error_id));
-	writeq(GENMASK(31, 0), edac->ras_base[error_group] +
+	writeq(GENMASK(31, 0), edac->groups[error_group].base +
 			ERR_STATUS(error_id));
 }
 
@@ -765,7 +841,7 @@ out:
 }
 
 static int phytium_edac_mc_add(struct phytium_edac *edac,
-			       struct resource *res, int mc_id)
+			       struct resource *res, int mc_id, u32 mc_version)
 {
 	struct mem_ctl_info *mci = NULL;
 	struct edac_mc_layer layer;
@@ -779,6 +855,10 @@ static int phytium_edac_mc_add(struct phytium_edac *edac,
 	}
 
 	ctx.channel_id = mc_id;
+	ctx.edac = edac;
+	ctx.mc_version = mc_version;
+	ctx.check = (mc_version == MC_REG_VERSION_1) ?
+			phytium_edac_mc_check_ver1 : phytium_edac_mc_check_ver2;
 	ctx.reg_base = devm_ioremap_resource(edac->dev, res);
 	if (IS_ERR(ctx.reg_base)) {
 		dev_err(edac->dev, "unable to map memory controller reg address\n");
@@ -813,10 +893,7 @@ static int phytium_edac_mc_add(struct phytium_edac *edac,
 	mci->scrub_mode = SCRUB_HW_SRC;
 	if (edac->num_err_group <= 0) {
 		edac_op_state = EDAC_OPSTATE_POLL;
-		if (edac->mc_reg_version == MC_REG_VERSION_1)
-			mci->edac_check = phytium_edac_mc_check_ver1;
-		else if (edac->mc_reg_version == MC_REG_VERSION_2)
-			mci->edac_check = phytium_edac_mc_check_ver2;
+		mci->edac_check = ctx.check;
 	}
 
 	ret = edac_mc_add_mc(mci);
@@ -848,12 +925,52 @@ static int phytium_edac_mc_remove(struct phytium_edac_mc_ctx *ctx)
 	return 0;
 }
 
+/*
+ * Attach a RAS feature to every RAS register region of the node. The feature
+ * is selected by the matching reg-name.
+ */
+static int phytium_edac_resolve_ras_groups(struct phytium_edac *edac,
+					   struct device_node *np)
+{
+	const struct phytium_edac_ras_feature *feature;
+	const char *name;
+	int i;
+
+	if (!edac->num_err_group)
+		return 0;
+
+	edac->groups = devm_kcalloc(edac->dev, edac->num_err_group,
+				    sizeof(*edac->groups), GFP_KERNEL);
+	if (!edac->groups)
+		return -ENOMEM;
+
+	for (i = 0; i < edac->num_err_group; i++) {
+		if (of_property_read_string_index(np, "reg-names", i, &name)) {
+			dev_err(edac->dev,
+				"RAS region %d has no reg-name\n", i);
+			return -EINVAL;
+		}
+
+		feature = phytium_edac_find_ras_feature(name);
+		if (!feature) {
+			dev_err(edac->dev,
+				"unknown RAS feature \"%s\"\n", name);
+			return -EINVAL;
+		}
+
+		edac->groups[i].feature = feature;
+	}
+
+	return 0;
+}
+
 static int phytium_edac_probe(struct platform_device *pdev)
 {
 	struct device_node *np = pdev->dev.of_node;
 	struct phytium_edac *edac;
 	struct resource *res;
 	struct device_node *child;
+	u32 mc_version;
 	int ret = 0;
 	int irq_cnt = 0;
 	int irq = 0;
@@ -872,7 +989,7 @@ static int phytium_edac_probe(struct platform_device *pdev)
 	if (has_acpi_companion(&pdev->dev)) {
 		edac->num_err_group = 0;
 		ret = device_property_read_u32(&pdev->dev, "mc_version",
-				&edac->mc_reg_version);
+				&mc_version);
 		if (ret) {
 			dev_err(&pdev->dev, "failed to read mc_version: %d\n", ret);
 			goto out;
@@ -883,67 +1000,74 @@ static int phytium_edac_probe(struct platform_device *pdev)
 			if (!res)
 				break;
 
-			ret = phytium_edac_mc_add(edac, res, i);
+			ret = phytium_edac_mc_add(edac, res, i, mc_version);
 			if (ret < 0)
 				goto out;
 		}
 	} else {
-		if (of_device_is_compatible(np, "phytium,pd1904-edac"))
-			edac->mc_reg_version = MC_REG_VERSION_1;
-		else
-			edac->mc_reg_version = MC_REG_VERSION_2;
+		edac->num_err_group = of_address_count(np);
 
-		edac->error_info = (const struct ras_error_info **)
-					of_device_get_match_data(&pdev->dev);
+		ret = phytium_edac_resolve_ras_groups(edac, np);
+		if (ret)
+			goto out;
 
-		edac->num_err_group = of_address_count(pdev->dev.of_node);
-		
 		/* memory controller reg */
-		for_each_child_of_node(pdev->dev.of_node, child) {
+		for_each_child_of_node(np, child) {
 			struct resource resource_mc;
 			int mc_id = 0;
+
 			if (!of_device_is_available(child))
 				continue;
-			if (of_device_is_compatible(child, "phytium,edac-mc")) {
+			if (!of_device_is_compatible(child, "phytium,edac-mc"))
+				continue;
 
-				ret = of_address_to_resource(child, 0,
-						&resource_mc);
-				if (ret < 0) {
-					dev_err(edac->dev, "no memory controller reg address %d\n", ret);
-					goto out;
-				}
-
-				ret = of_property_read_u32(child,
-							   "memory-controller",
-							   &mc_id);
-				if (ret < 0) {
-					dev_err(edac->dev, "no memory-controller property\n");
-					goto out;
-				}
-
-				ret = phytium_edac_mc_add(edac, &resource_mc,
-							  mc_id);
-				if (ret < 0)
-					goto out;
+			ret = of_address_to_resource(child, 0, &resource_mc);
+			if (ret < 0) {
+				dev_err(edac->dev,
+					"no memory controller reg address %d\n",
+					ret);
+				goto out;
 			}
-		}
-	}
 
-	if (edac->num_err_group > 0) {
-		edac->ras_base = devm_kcalloc(&pdev->dev, edac->num_err_group,
-				sizeof(*edac->ras_base), GFP_KERNEL);
-		if (!edac->ras_base) {
-			ret = -ENOMEM;
-			goto err_free_mc;
+			ret = of_property_read_u32(child,
+						   "memory-controller",
+						   &mc_id);
+			if (ret < 0) {
+				dev_err(edac->dev,
+					"no memory-controller property\n");
+				goto out;
+			}
+
+			mc_version = 0;
+			of_property_read_u32(child, "phytium,mc-version",
+					     &mc_version);
+			if (mc_version != MC_REG_VERSION_1 &&
+			    mc_version != MC_REG_VERSION_2) {
+				dev_err(edac->dev,
+					"missing or invalid phytium,mc-version\n");
+				ret = -EINVAL;
+				goto out;
+			}
+
+			ret = phytium_edac_mc_add(edac, &resource_mc, mc_id,
+						  mc_version);
+			if (ret < 0)
+				goto out;
 		}
 	}
 
 	for (i = 0; i < edac->num_err_group; i++) {
 		res = platform_get_resource(pdev, IORESOURCE_MEM, i);
-		edac->ras_base[i] = devm_ioremap_resource(&pdev->dev, res);
-		if (IS_ERR(edac->ras_base[i])) {
-			dev_err(&pdev->dev, "no resource address\n");
-			ret = PTR_ERR(edac->ras_base[i]);
+		if (!res) {
+			dev_err(&pdev->dev, "no RAS resource %d\n", i);
+			ret = -ENODEV;
+			goto err_free_mc;
+		}
+
+		edac->groups[i].base = devm_ioremap_resource(&pdev->dev, res);
+		if (IS_ERR(edac->groups[i].base)) {
+			dev_err(&pdev->dev, "unable to map RAS reg address\n");
+			ret = PTR_ERR(edac->groups[i].base);
 			goto err_free_mc;
 		}
 	}
@@ -1014,14 +1138,7 @@ static int phytium_edac_remove(struct platform_device *pdev)
 }
 
 static const struct of_device_id phytium_edac_of_match[] = {
-	{ .compatible = "phytium,pe220x-edac",
-	  .data = pe220x_ras_error },
-	{ .compatible = "phytium,pd2208-edac",
-	  .data = pd2208_ras_error },
-	{ .compatible = "phytium,pd2008-edac",
-	  .data = NULL},
-	{ .compatible = "phytium,pd1904-edac",
-	  .data = NULL},
+	{ .compatible = "phytium,edac" },
 	{}
 };
 MODULE_DEVICE_TABLE(of, phytium_edac_of_match);
