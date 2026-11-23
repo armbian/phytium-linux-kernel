@@ -12,39 +12,50 @@ maintainers:
 
 description: |
   This binding describes the EDAC (Error Detection and Correction) controller
-  found in Phytium SoC families, The EDAC unit is responsible for monitoring and
+  found in Phytium SoC families. The EDAC unit is responsible for monitoring and
   reporting errors from various system components, including the memory
   controller.
+
+  The controller is a generic RAS block: the platform describes which RAS
+  features it implements through "reg-names" and which memory controller
+  register layout version it uses through "phytium,mc-version" on the memory
+  controller subnodes. A RAS feature is a register block with its own error
+  bit encoding; the same driver supports any combination of features without
+  SoC specific code.
 
 properties:
 
   compatible:
-    oneOf:
-      - description: For Phytium PE220x series SoCs
-        items:
-          - const: phytium,pe220x-edac
-
-      - description: For Phytium PD2008 series SoCs
-        items:
-          - const: phytium,pd2008-edac
-
-      - description: For Phytium PD2208 series SoCs
-        items:
-          - const: phytium,pd2208-edac
-
-      - description: For Phytium PD1904 series SoCs
-        items:
-          - const: phytium,pd1904-edac
+    const: phytium,edac
 
   reg:
     description:
-      A list of memory regions for the RAS register sets.
-    maxItems: 3
+      A list of memory regions for the RAS register sets, one region per RAS
+      feature listed in "reg-names".
+    maxItems: 8
+
+  reg-names:
+    description: |
+      Names of the RAS features implemented by this SoC. Each name selects the
+      error decoding and handling used for the matching register region.
+      Platforms without RAS features (EDAC only monitors the memory
+      controller) omit both "reg" and this property.
+    maxItems: 8
+    items:
+      enum:
+        - pe220x-soc-ras
+        - pe220x-peu-psu-ras
+        - pe220x-peu-ras
+        - pd2208-soc-ras
+        - pd2208-sram-ras
+        - pd2208-peu-sram0-ras
+        - pd2208-peu-sram1-ras
+        - pd2208-peu-base-ras
 
   interrupts:
     description:
       The interrupt lines from RAS.
-    maxItems: 3
+    maxItems: 8
 
   ranges:
     type: boolean
@@ -73,17 +84,29 @@ patternProperties:
       memory-controller:
         description: The ID of this memory controller.
 
+      phytium,mc-version:
+        description: |
+          DDR memory controller register layout version implemented by this
+          memory controller.
+        enum: [1, 2]
+
     required:
       - compatible
       - reg
       - memory-controller
+      - phytium,mc-version
 
     additionalProperties: false
 
+if:
+  required:
+    - reg
+then:
+  required:
+    - reg-names
+
 required:
   - compatible
-  - reg
-  - interrupts
   - "#address-cells"
   - "#size-cells"
 
@@ -92,11 +115,13 @@ additionalProperties: false
 examples:
   - |
     edac: edac@32b28000 {
-      compatible = "phytium,pe220x-edac";
+      compatible = "phytium,edac";
       ranges;
       reg = <0x0 0x32b28000 0x0 0x1000>,
             <0x0 0x31400000 0x0 0x1000>,
             <0x0 0x31401000 0x0 0x1000>;
+      reg-names = "pe220x-soc-ras", "pe220x-peu-psu-ras",
+                  "pe220x-peu-ras";
       interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL_HIGH>,
               <GIC_SPI 1 IRQ_TYPE_LEVEL_HIGH>;
       #address-cells = <2>;
@@ -106,5 +131,6 @@ examples:
         compatible = "phytium,edac-mc";
         reg = <0x0 0x32b33000 0x0 0x1000>;
         memory-controller = <0>;
+        phytium,mc-version = <2>;
       };
     };
