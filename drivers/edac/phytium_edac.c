@@ -1041,7 +1041,8 @@ static int phytium_edac_probe(struct platform_device *pdev)
 				dev_err(edac->dev,
 					"no memory controller reg address %d\n",
 					ret);
-				goto out;
+				of_node_put(child);
+				goto err_free_mc;
 			}
 
 			ret = of_property_read_u32(child,
@@ -1050,7 +1051,8 @@ static int phytium_edac_probe(struct platform_device *pdev)
 			if (ret < 0) {
 				dev_err(edac->dev,
 					"no memory-controller property\n");
-				goto out;
+				of_node_put(child);
+				goto err_free_mc;
 			}
 
 			mc_version = 0;
@@ -1061,13 +1063,16 @@ static int phytium_edac_probe(struct platform_device *pdev)
 				dev_err(edac->dev,
 					"missing or invalid phytium,mc-version\n");
 				ret = -EINVAL;
-				goto out;
+				of_node_put(child);
+				goto err_free_mc;
 			}
 
 			ret = phytium_edac_mc_add(edac, &resource_mc, mc_id,
 						  mc_version);
-			if (ret < 0)
-				goto out;
+			if (ret < 0) {
+				of_node_put(child);
+				goto err_free_mc;
+			}
 		}
 	}
 
