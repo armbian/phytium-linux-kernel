@@ -693,7 +693,7 @@ static void phytium_edac_mc_check_ver1(struct mem_ctl_info *mci)
 		column = value & ECC_COL_MASK;
 		edac_mc_chipset_printk(mci, KERN_WARNING, "Phytium",
 				"ECC correctable error at rank %d bank %d column %d row %d cid %d bg %d count %d\n",
-				rank, bank, column, row, bg, cid, corr_err_cnt);
+				rank, bank, column, row, cid, bg, corr_err_cnt);
 		edac_mc_handle_error(HW_EVENT_ERR_CORRECTED, mci,
 				1, 0, 0, 0, 0, 0, -1, mci->ctl_name, "");
 		
@@ -715,7 +715,7 @@ static void phytium_edac_mc_check_ver1(struct mem_ctl_info *mci)
 		column = value & ECC_COL_MASK;
 		edac_mc_chipset_printk(mci, KERN_ERR, "Phytium",
 				"ECC uncorrectable error at rank %d bank %d column %d row %d cid %d bg %d count %d\n",
-				rank, bank, column, row, bg, cid, uncorr_err_cnt);
+				rank, bank, column, row, cid, bg, uncorr_err_cnt);
 		edac_mc_handle_error(HW_EVENT_ERR_UNCORRECTED, mci,
 				1, 0, 0, 0, 0, 0, -1, mci->ctl_name, "");
 		/* clear uncorrect error */
