@@ -481,7 +481,6 @@ static ssize_t phytium_edac_inject_ctrl_write(struct file *filp,
 						   const char __user *buf,
 						   size_t size, loff_t *ppos)
 {
-	int ret = 0;
 	int res = 0;
 	unsigned int error_group = 0;
 	unsigned int error_id = 0;
@@ -494,61 +493,55 @@ static ssize_t phytium_edac_inject_ctrl_write(struct file *filp,
 
 	if (!edac->num_err_group) {
 		dev_err(edac->dev, "no RAS error group\n");
-		goto out;
+		return -ENODEV;
 	}
 
-	if (size > 255) {
-		ret = -EFAULT;
-		goto out;
-	}
+	if (size > 255)
+		return -EINVAL;
 
-	if (copy_from_user(str, buf, size)) {
-		ret = -EFAULT;
-		goto out;
-	} else {
-		*ppos += size;
-		ret = size;
-	}
+	if (copy_from_user(str, buf, size))
+		return -EFAULT;
+
 	str[size] = '\0';
 
 	tmp = strsep(&p_str, ",");
 	if (!tmp || !p_str) {
 		dev_err(edac->dev,
 			"invalid parameters, expect <group>,<error_id>\n");
-		goto out;
+		return -EINVAL;
 	}
 
 	res = kstrtouint(tmp, 0, &error_group);
 	if (res || error_group >= edac->num_err_group) {
 		dev_err(edac->dev, "invalid error group parameters");
-		goto out;
+		return -EINVAL;
 	}
 
 	res = kstrtouint(p_str, 0, &error_id);
 	if (res) {
 		dev_err(edac->dev, "invalid error id parameters");
-		goto out;
+		return -EINVAL;
 	}
 
 	error_num = get_error_num(edac, error_group);
 	if (error_id >= error_num) {
 		dev_err(edac->dev, "invalid ras error id.\n");
-		goto out;
+		return -EINVAL;
 	}
 
 	dev_dbg(edac->dev, "inject group: %d, error_id: %d\n",
-			error_group, error_id);
+		error_group, error_id);
 
 	feature = edac->groups[error_group].feature;
-	if (feature->errors[error_id].error_type == CORRECTED_ERROR) {
+	if (feature->errors[error_id].error_type == CORRECTED_ERROR)
 		writeq(MISC0_CEC(0xFF),
-			edac->groups[error_group].base + ERR_MISC0(error_id));
-	}
+		       edac->groups[error_group].base + ERR_MISC0(error_id));
 
 	writel(error_id, edac->groups[error_group].base + ERR_INJECT);
 
-out:
-	return ret;
+	*ppos += size;
+
+	return size;
 }
 
 static const struct file_operations phytium_edac_debug_inject_fops[] = {
