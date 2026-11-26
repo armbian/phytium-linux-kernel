@@ -61,8 +61,9 @@ phytium_drm_fbdev_create(struct drm_fb_helper *helper, struct drm_fb_helper_surf
 
 	priv->fbdev_phytium_gem = phytium_gem_create_object(dev, size);
 	if (IS_ERR(priv->fbdev_phytium_gem)) {
-		int ret = PTR_ERR(priv->fbdev_phytium_gem);
-		DRM_ERROR("failed to create gem object, size 0x%lx ret=%d\n", size, ret);
+		ret = PTR_ERR(priv->fbdev_phytium_gem);
+		mutex_unlock(&dev->struct_mutex);
+		DRM_ERROR("failed to create gem object, ret=%d\n", ret);
 		return ret;
 	}
 	mutex_unlock(&dev->struct_mutex);
