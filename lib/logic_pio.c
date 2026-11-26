@@ -237,12 +237,14 @@ unsigned long logic_pio_trans_cpuaddr(resource_size_t addr)
 }
 
 #if defined(CONFIG_INDIRECT_PIO) && defined(PCI_IOBASE)
+#define ISA_LEGACY_PORT_LIMIT	0x400
+
 #define BUILD_LOGIC_IO(bwl, type)					\
 type logic_in##bwl(unsigned long addr)					\
 {									\
 	type ret = (type)~0;						\
 									\
-	if (check_cpu_type() == true)					\
+	if (check_cpu_type() && addr < ISA_LEGACY_PORT_LIMIT)		\
 		addr += MMIO_UPPER_LIMIT;				\
 	if (addr < MMIO_UPPER_LIMIT) {					\
 		ret = _in##bwl(addr);					\
@@ -264,7 +266,7 @@ type logic_in##bwl(unsigned long addr)					\
 									\
 void logic_out##bwl(type value, unsigned long addr)			\
 {									\
-	if (check_cpu_type() == true)					\
+	if (check_cpu_type() && addr < ISA_LEGACY_PORT_LIMIT)		\
 		addr += MMIO_UPPER_LIMIT;				\
 	if (addr < MMIO_UPPER_LIMIT) {					\
 		_out##bwl(value, addr);				\
